@@ -1,7 +1,7 @@
 """Helper utilities for Mark Editor TUI.
 
-Resources, themes, caching, temp files, markdown conversion and the table of
-contents generator.
+This module provides theme/config persistence, cache/temp-file management,
+Markdown conversion helpers, and table-of-contents operations.
 """
 
 from __future__ import annotations
@@ -13,8 +13,6 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-from markdown2html5_base import MarkdownToHTML
-
 from mark_editor_tui.constants import (
     CACHE_DIR,
     CONFIG_DIR,
@@ -24,10 +22,12 @@ from mark_editor_tui.constants import (
     THEME_FILE,
     THEMES,
 )
+from mark_editor_tui.markdown_to_html5 import MarkdownToHTML
+from mark_editor_tui.markdown_to_txt import markdown_to_txt
 
 
 def _read_config() -> dict:
-    """Read theme.json as a dict, falling back to an empty config."""
+    """Read ``theme.json`` as a dictionary, falling back to an empty config."""
     with contextlib.suppress(OSError, ValueError, TypeError):
         data = json.loads(THEME_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
@@ -35,8 +35,8 @@ def _read_config() -> dict:
     return {}
 
 
-def _write_config(**updates) -> None:
-    """Merge *updates* into theme.json, ignoring write failures."""
+def _write_config(**updates: object) -> None:
+    """Merge *updates* into ``theme.json`` while ignoring write failures."""
     with contextlib.suppress(OSError, TypeError, ValueError):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         data = _read_config()
@@ -56,16 +56,16 @@ def save_theme(name: str) -> None:
 
 
 def ensure_cache_dir() -> Path:
-    """Create and return ~/.cache/mark_editor_tui."""
+    """Create and return the application cache directory."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     return CACHE_DIR
 
 
 def get_temp_md_path(current_file: Path | None) -> Path:
-    """Return the temp Markdown file path based on current_file.
+    """Return the temporary Markdown path for the current document.
 
-    - No file saved yet: ~/.cache/mark_editor_tui/Temp.md
-    - File saved/opened: <dir>/~<name>.md
+    Unsaved buffers use ``~/.cache/mark_editor_tui/Temp.md``. Open files use a
+    sibling ``~<name>.md`` file so temporary data stays near the source file.
     """
     if current_file is None:
         return ensure_cache_dir() / TEMP_MD
@@ -73,40 +73,47 @@ def get_temp_md_path(current_file: Path | None) -> Path:
 
 
 def save_temp_md(text: str, current_file: Path | None) -> None:
-    """Save text to the temp Markdown file."""
+    """Save *text* to the temporary Markdown file for *current_file*."""
     path = get_temp_md_path(current_file)
     path.write_text(text, encoding="utf-8")
 
 
 def load_temp_md(current_file: Path | None) -> str | None:
-    """Load text from the temp Markdown file. Returns None if not found."""
+    """Load text from the temporary Markdown file.
+
+    Returns ``None`` when the file is missing or cannot be read.
+    """
     path = get_temp_md_path(current_file)
     try:
         if path.exists():
             return path.read_text(encoding="utf-8")
     except Exception:
-        pass
+        return None
     return None
 
 
 def _delete_tilde_files(directory: Path, suffix: str) -> None:
-    """Delete ``~*<suffix>`` files in the given directory (best effort)."""
+    """Delete ``~*<suffix>`` files in *directory* on a best-effort basis."""
     try:
         if directory.exists():
-            for f in directory.iterdir():
-                if f.is_file() and f.name.startswith("~") and f.name.endswith(suffix):
-                    f.unlink()
+            for path in directory.iterdir():
+                if (
+                    path.is_file()
+                    and path.name.startswith("~")
+                    and path.name.endswith(suffix)
+                ):
+                    path.unlink()
     except Exception:
-        pass
+        return
 
 
 def cleanup_temp_md(directory: Path) -> None:
-    """Delete temporary Markdown files (~*.md) in the given directory."""
+    """Delete temporary Markdown files (``~*.md``) in *directory*."""
     _delete_tilde_files(directory, ".md")
 
 
 def cleanup_temp_html(directory: Path) -> None:
-    """Delete temporary HTML files (~*.html) in the given directory."""
+    """Delete temporary HTML files (``~*.html``) in *directory*."""
     _delete_tilde_files(directory, ".html")
 
 
@@ -117,30 +124,27 @@ def clear_pending_text() -> None:
 
 @lru_cache(maxsize=1)
 def get_converter() -> MarkdownToHTML:
-    """Return the singleton MarkdownToHTML converter (lazy initialization)."""
+    """Return the singleton Markdown-to-HTML converter."""
     return MarkdownToHTML()
 
 
 def md_to_html(text: str, *, page_layout: str = "portrait") -> str:
-    """Convert Markdown *text* to styled HTML5 using markdown2html5-base."""
-    return get_converter().convert(text, page_layout=page_layout)
+    """Convert Markdown *text* to a complete styled HTML5 document."""
+    converter = get_converter()
+    html = converter.convert(text, page_layout=page_layout)
+    if html:
+        return html
+    return converter.empty_document(page_layout)
+
+
+def md_to_plain(text: str) -> str:
+    """Convert Markdown *text* to plain TXT using the local TXT converter."""
+    return markdown_to_txt(text)
 
 
 def conversion_settings(key: str) -> tuple[str, str]:
     """Map an export format key to ``(extension, page_layout)``."""
     return CONVERT_FORMATS.get(key, (".txt", "portrait"))
-
-
-def _write_export(
-    ext: str, content: str, path: Path, source_file: Path | None, page_layout: str
-) -> None:
-    """Write Markdown *content* to *path* in the requested export format."""
-    if ext == ".html":
-        path.write_text(md_to_html(content, page_layout=page_layout), encoding="utf-8")
-    elif ext == ".txt":
-        path.write_text(md_to_plain(content), encoding="utf-8")
-    else:
-        md_to_pdf(content, str(path), source_file=source_file, page_layout=page_layout)
 
 
 def _pdf_html_path(output: Path, source_file: Path | None) -> Path:
@@ -165,10 +169,9 @@ def md_to_pdf(
     source_file: Path | None = None,
     page_layout: str = "portrait",
 ) -> None:
-    """Save Markdown *text* as PDF via a temporary HTML5 file printed by Chromium."""
+    """Save Markdown *text* as PDF via a temporary HTML file printed by Chromium."""
     output = Path(path).resolve()
     html_path = _pdf_html_path(output, source_file)
-
     try:
         html_path.write_text(
             md_to_html(text, page_layout=page_layout), encoding="utf-8"
@@ -196,164 +199,16 @@ def md_to_pdf(
         html_path.unlink(missing_ok=True)
 
 
-_DEF_RE = re.compile(r"^\s*:\s+\S")
-
-_LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\S")
-
-
-def _separate_lists(text: str) -> str:
-    """Insert a blank line before ordered, unordered, todo and definition lists."""
-    out: list[str] = []
-    last: int | None = None
-    in_list = False
-    for line in text.split("\n"):
-        if not line.strip():
-            in_list = False
-            out.append(line)
-            continue
-        if _LIST_RE.match(line):
-            if not in_list and last is not None and out[last].strip():
-                out.append("")
-            in_list = True
-            out.append(line)
-            last = len(out) - 1
-            continue
-        if _DEF_RE.match(line):
-            if (
-                last is not None
-                and out[last].strip()
-                and not _LIST_RE.match(out[last])
-                and not _DEF_RE.match(out[last])
-                and not out[last].strip().startswith("```")
-                and (last == 0 or out[last - 1].strip())
-            ):
-                out.insert(last, "")
-                last += 1
-            in_list = True
-            out.append(line)
-            last = len(out) - 1
-            continue
-        in_list = False
-        out.append(line)
-        last = len(out) - 1
-    return "\n".join(out)
-
-
-def _strip_blockquotes(text: str) -> str:
-    """Remove ``>`` blockquote markers, keeping a blank line before each block."""
-    out: list[str] = []
-    in_quote = False
-    for line in text.split("\n"):
-        m = re.match(r"^[ \t]*>+[ \t]?", line)
-        if m is not None:
-            if not in_quote and out and out[-1].strip():
-                out.append("")
-            in_quote = True
-            out.append(line[m.end() :])
-        else:
-            in_quote = False
-            out.append(line)
-    return "\n".join(out)
-
-
-_FOOTNOTE_RE = re.compile(r"^\[\^?[^\]]+\]:\s")
-
-
-def _compact_footnotes(text: str) -> str:
-    """Drop blank lines that sit between consecutive footnote definitions."""
-    lines = text.split("\n")
-    out: list[str] = []
-    prev = ""
-    i = 0
-    n = len(lines)
-    while i < n:
-        line = lines[i]
-        if not line.strip():
-            j = i
-            while j < n and not lines[j].strip():
-                j += 1
-            between = (
-                _FOOTNOTE_RE.match(prev) and j < n and _FOOTNOTE_RE.match(lines[j])
-            )
-            if between:
-                i = j
-                continue
-        out.append(line)
-        if line.strip():
-            prev = line
-        i += 1
-    return "\n".join(out)
-
-
-def _separate_code_blocks(text: str) -> str:
-    """Insert a blank line after each fenced code block that has content next."""
-    out: list[str] = []
-    in_fence = False
-    just_closed = False
-    for line in text.split("\n"):
-        if line.strip().startswith("```"):
-            out.append(line)
-            in_fence = not in_fence
-            just_closed = not in_fence
-            continue
-        if just_closed and line.strip():
-            out.append("")
-        just_closed = False
-        out.append(line)
-    return "\n".join(out)
-
-
-def md_to_plain(text: str) -> str:
-    """Strip Markdown syntax to produce plain text.
-
-    Removes block syntax (code fences, heading markers, horizontal rules,
-    ``::`` markers, empty pipe rows), normalizes table alignment rows
-    (``:---:`` / ``:---`` / ``---:`` to ``---``) and preserves ``| === |``
-    footer separators and the ordered/unordered/todo/definition list markers
-    (``1. ``/``- ``/``* ``, with definition ``: `` converted to ``- ``), keeps
-    a blank line before blockquotes and lists (ordered, unordered, todo and
-    definition lists) and after fenced code blocks, keeps footnote definitions
-    adjacent (no blank line after them), strips known curly-brace extension
-    markers only, removes inline emphasis, and collapses blank lines.
-    """
-    text = _separate_code_blocks(text)
-    text = re.sub(r"^```[^\n]*\n?", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^#+\s?", "", text, flags=re.MULTILINE)
-    text = _separate_lists(text)
-    text = _strip_blockquotes(text)
-    text = re.sub(r"^:[ \t]+", "- ", text, flags=re.MULTILINE)
-    text = re.sub(r"^[ \t]*(\|[ \t]*)+$", "", text, flags=re.MULTILINE)
-    footer_rows: list[str] = []
-
-    def _mask_footer(m: re.Match) -> str:
-        """Hide a ``| === |`` footer separator so ``=`` stripping skips it."""
-        footer_rows.append(m.group(0))
-        return f"\x00{len(footer_rows) - 1}\x00"
-
-    text = re.sub(
-        r"^[ \t]*\|[ \t]*([ \t]*=+[ \t]*\|)+$", _mask_footer, text, flags=re.MULTILINE
-    )
-    text = re.sub(
-        r"^[ \t]*\|[ \t]*([ \t]*:?-{3,}:?[ \t]*\|)+$",
-        lambda m: re.sub(r":?-{3,}:?", "---", m.group(0)),
-        text,
-        flags=re.MULTILINE,
-    )
-    text = re.sub(r"^---\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^:::+\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^\[.*?\]:\s*#\s*", "", text, flags=re.MULTILINE)
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\{#[^}]*\}", "", text)
-    text = re.sub(r"\{:[^}]*\}", "", text)
-    text = re.sub(r"\{([^|}]+)\|([^}]*)\}", r"\1(\2)", text)
-    text = re.sub(r"[*_~^`=]{1,2}", "", text)
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    text = _compact_footnotes(text)
-    for i, row in enumerate(footer_rows):
-        text = text.replace(f"\x00{i}\x00", row)
-    return text.strip() + "\n"
+def _write_export(
+    ext: str, content: str, path: Path, source_file: Path | None, page_layout: str
+) -> None:
+    """Write Markdown *content* to *path* in the requested export format."""
+    if ext == ".html":
+        path.write_text(md_to_html(content, page_layout=page_layout), encoding="utf-8")
+    elif ext == ".txt":
+        path.write_text(md_to_plain(content), encoding="utf-8")
+    else:
+        md_to_pdf(content, str(path), source_file=source_file, page_layout=page_layout)
 
 
 TOC_BEGIN_MARKER = "[TOC: Begin]: #"
@@ -367,15 +222,19 @@ _AUTO_ID_RE = re.compile(r"h\d+-\d+")
 
 
 def _find_toc_block(lines: list[str], fold_lead: bool = True) -> tuple[int, int] | None:
-    """Return the ``[begin, end]`` line indices of the TOC block in *lines*.
+    """Return ``[begin, end]`` line indices of the TOC block in *lines*.
 
-    The block spans from the ``[TOC: Begin]: #`` marker to the ``[TOC: End]: #``
-    marker plus its separating ``***`` rule and one following blank line. When
-    *fold_lead* is set, one adjacent blank line before the marker is included
-    too. Returns None when no marker pair is found.
+    The block spans from the begin marker to the end marker plus its separating
+    ``***`` rule and one following blank line. When *fold_lead* is set, one
+    adjacent blank line before the marker is included too.
     """
     begin = next(
-        (i for i, ln in enumerate(lines) if ln.rstrip() == TOC_BEGIN_MARKER), None
+        (
+            index
+            for index, line in enumerate(lines)
+            if line.rstrip() == TOC_BEGIN_MARKER
+        ),
+        None,
     )
     if begin is None:
         return None
@@ -383,22 +242,22 @@ def _find_toc_block(lines: list[str], fold_lead: bool = True) -> tuple[int, int]
         begin -= 1
     end = next(
         (
-            i
-            for i in range(begin + 1, len(lines))
-            if lines[i].rstrip() == TOC_END_MARKER
+            index
+            for index in range(begin + 1, len(lines))
+            if lines[index].rstrip() == TOC_END_MARKER
         ),
         None,
     )
     if end is None:
         return None
-    j = end + 1
-    if j < len(lines) and not lines[j].strip():
-        j += 1
-    if j < len(lines) and lines[j].strip() == "***":
-        end = j
-        j += 1
-        if j < len(lines) and not lines[j].strip():
-            end = j
+    cursor = end + 1
+    if cursor < len(lines) and not lines[cursor].strip():
+        cursor += 1
+    if cursor < len(lines) and lines[cursor].strip() == "***":
+        end = cursor
+        cursor += 1
+        if cursor < len(lines) and not lines[cursor].strip():
+            end = cursor
     return begin, end
 
 
@@ -407,77 +266,71 @@ def _process_headings(
     refresh_auto: bool,
     skip: tuple[int, int] | None = None,
 ) -> tuple[list[tuple[int, str, str]], int | None]:
-    """Assign heading IDs in-place and return TOC entries and the H1 anchor.
-
-    Skips headings between *skip* (a ``(begin, end)`` line range, e.g. an
-    existing TOC block). Level 1 headings get no ID and are not listed; the
-    returned anchor is the line *after* the first Level 1 heading. Existing IDs
-    are kept (and reused in TOC links); auto IDs ``#hX-Y`` are renumbered when
-    *refresh_auto* is True.
-    """
+    """Assign heading IDs in place and return TOC entries and the H1 anchor."""
     counters: dict[int, int] = {}
     entries: list[tuple[int, str, str]] = []
     insert_idx: int | None = None
     in_fence = False
-    for i, line in enumerate(lines):
-        if skip is not None and skip[0] <= i <= skip[1]:
+    for index, line in enumerate(lines):
+        if skip is not None and skip[0] <= index <= skip[1]:
             continue
         if line.strip().startswith("```"):
             in_fence = not in_fence
             continue
         if in_fence:
             continue
-        m = _TOC_HEADING_RE.match(line)
-        if not m:
+        match = _TOC_HEADING_RE.match(line)
+        if not match:
             continue
-        level = len(m.group(1))
+        level = len(match.group(1))
         if insert_idx is None and level == 1:
-            insert_idx = i + 1
+            insert_idx = index + 1
         if level < 2:
             continue
         counters[level] = counters.get(level, 0) + 1
-        title = _TOC_ID_RE.sub("", m.group(2)).strip()
+        title = _TOC_ID_RE.sub("", match.group(2)).strip()
         existing = _TOC_ID_TEXT_RE.search(line)
         if existing is not None:
-            hid = existing.group(1).strip() or f"h{level}"
-            if refresh_auto and _AUTO_ID_RE.fullmatch(hid):
-                hid = f"h{level}-{counters[level]}"
-                lines[i] = _TOC_ID_RE.sub("", line) + f" {{#{hid}}}"
+            heading_id = existing.group(1).strip() or f"h{level}"
+            if refresh_auto and _AUTO_ID_RE.fullmatch(heading_id):
+                heading_id = f"h{level}-{counters[level]}"
+                lines[index] = _TOC_ID_RE.sub("", line) + f" {{#{heading_id}}}"
         else:
-            hid = f"h{level}-{counters[level]}"
-            lines[i] = line.rstrip() + f" {{#{hid}}}"
-        entries.append((level, title, hid))
+            heading_id = f"h{level}-{counters[level]}"
+            lines[index] = line.rstrip() + f" {{#{heading_id}}}"
+        entries.append((level, title, heading_id))
     return entries, insert_idx
 
 
 def _toc_block_text(
     entries: list[tuple[int, str, str]], heading: str = TOC_HEADING_LABEL
 ) -> str:
-    """Build the marked TOC block text (title, links, separator) for *entries*."""
+    """Build the marked TOC block text for *entries*."""
     lines = [TOC_BEGIN_MARKER, "", f"## {heading} {{#toc}}", ""]
-    for _, title, hid in entries:
-        lines.append(f"- [{title}](#{hid})")
+    for _level, title, heading_id in entries:
+        lines.append(f"- [{title}](#{heading_id})")
     lines.extend(["", TOC_END_MARKER, "", "***"])
     return "\n".join(lines)
 
 
 def _insert_toc(
     lines: list[str],
-    entries,
+    entries: list[tuple[int, str, str]],
     anchor: int | None,
     heading: str | None = None,
 ) -> list[str]:
-    """Insert the TOC block into *lines* after *anchor*, front matter or start.
-
-    The block owns its blank padding (one line before the marker and one line
-    after the ``***`` rule), so inserts and replacements are spacing-stable.
-    """
+    """Insert the TOC block into *lines* after *anchor*, front matter, or start."""
     if not entries:
         return lines
     if anchor is None:
         if lines and lines[0].strip() == "---":
             closing = next(
-                (i for i in range(1, len(lines)) if lines[i].strip() == "---"), None
+                (
+                    index
+                    for index in range(1, len(lines))
+                    if lines[index].strip() == "---"
+                ),
+                None,
             )
             anchor = closing + 1 if closing is not None else len(lines)
         else:
@@ -496,10 +349,7 @@ def _insert_toc(
 
 
 def remove_toc(text: str) -> str:
-    """Return *text* without the auto-generated table of contents block.
-
-    Heading IDs are left untouched.
-    """
+    """Return *text* without the generated table-of-contents block."""
     lines = text.split("\n")
     block = _find_toc_block(lines, fold_lead=False)
     if block is None:
@@ -510,14 +360,7 @@ def remove_toc(text: str) -> str:
 
 
 def add_toc(text: str, heading: str | None = None) -> str:
-    """Return *text* with a table of contents inserted after an existing one is removed.
-
-    Level-2+ headings are assigned ``{#hX-Y}`` IDs (only when missing), and a
-    ``## <heading> {#toc}`` block with ``- [Text](#hX-Y)`` links is inserted
-    after the first Level 1 heading, else at the document start after any YAML
-    front matter. *heading* defaults to ``Table of Contents``. The block is
-    separated from the following text by ``***``.
-    """
+    """Insert a table of contents and missing level-2+ heading IDs."""
     lines = text.split("\n")
     block = _find_toc_block(lines)
     if block is not None:
@@ -527,11 +370,7 @@ def add_toc(text: str, heading: str | None = None) -> str:
 
 
 def regenerate_toc(text: str, heading: str | None = None) -> str:
-    """Return *text* with the TOC rebuilt and auto ``#hX-Y`` headings renumbered.
-
-    *heading* sets the ``## <heading> {#toc}`` title, defaulting to
-    ``Table of Contents``.
-    """
+    """Rebuild the TOC and renumber auto ``#hX-Y`` heading IDs."""
     lines = text.split("\n")
     block = _find_toc_block(lines)
     if block is not None:
@@ -541,10 +380,7 @@ def regenerate_toc(text: str, heading: str | None = None) -> str:
 
 
 def add_heading_ids(text: str) -> str:
-    """Return *text* with ``{#hX-Y}`` IDs added to level-2+ headings that lack one.
-
-    The TOC block (if present) and Level 1 headings are left untouched.
-    """
+    """Add missing ``{#hX-Y}`` IDs to level-2+ headings."""
     lines = text.split("\n")
     skip = _find_toc_block(lines)
     _process_headings(lines, refresh_auto=False, skip=skip)

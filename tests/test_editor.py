@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Mark Editor TUI 0.3.1."""
+"""Tests for Mark Editor TUI."""
 
 from __future__ import annotations
 
@@ -81,8 +81,8 @@ class TestAppMetadata(unittest.TestCase):
         self.assertEqual(APP_NAME, "Mark Editor TUI")
 
     def test_version(self) -> None:
-        """The application version is 0.3.1."""
-        self.assertEqual(VERSION, "0.3.1")
+        """The application version is 1.0.0."""
+        self.assertEqual(VERSION, "1.0.0")
 
     def test_release(self) -> None:
         """The release identifier is present."""
@@ -524,10 +524,11 @@ class TestMarkdownConversion(unittest.TestCase):
         self.assertIn("<style>", html)
 
     def test_md_to_plain(self) -> None:
-        """md_to_plain strips markup and keeps the text."""
+        """md_to_plain strips markup while preserving readable content."""
         text = md_to_plain("# Title\n\nSome **bold** and [link](https://x.com).")
         self.assertIn("Title", text)
-        self.assertIn("Some bold and link.", text)
+        self.assertIn("=====", text)
+        self.assertIn("Some bold and [link](https://x.com).", text)
 
     def test_md_to_plain_table(self) -> None:
         """md_to_plain keeps footer separators and normalizes alignment rows."""
@@ -539,30 +540,33 @@ class TestMarkdownConversion(unittest.TestCase):
             "| Total | 1 | 10.0 |"
         )
         text = md_to_plain(source)
-        self.assertIn("| === | === | === |", text)
-        self.assertIn("| --- | --- | --- |", text)
-        self.assertIn("| Total | 1 | 10.0 |", text)
+        self.assertIn("| ===   | === | ===   |", text)
+        self.assertIn("| ---   | --- | ---   |", text)
+        self.assertIn("| Total | 1   | 10.0  |", text)
 
     def test_md_to_plain_blockquote(self) -> None:
-        """md_to_plain strips quote markers and keeps a blank line before them."""
+        """md_to_plain renders blockquotes as indented plain text."""
         text = md_to_plain("Para\n> Quote one\n> Quote two\n\nAfter.")
-        self.assertIn("Para\n\nQuote one\nQuote two", text)
-        self.assertFalse(text.startswith("Quote"))
+        self.assertIn("Para\n    Quote one\n    Quote two", text)
+        self.assertIn("After.", text)
 
     def test_md_to_plain_lists(self) -> None:
-        """md_to_plain keeps list markers and separates blocks."""
+        """md_to_plain keeps list markers and definition list content."""
         text = md_to_plain("Para\n- a\n- b\n\n1. one\n2. two\n\nTerm\n: def")
-        self.assertEqual(text, "Para\n\n- a\n- b\n\n1. one\n2. two\n\nTerm\n- def\n")
+        self.assertEqual(text, "Para\n- a\n- b\n\n1. one\n2. two\n\nTerm\n- def\n")
 
     def test_md_to_plain_code(self) -> None:
-        """md_to_plain keeps a blank line after a fenced code block."""
+        """md_to_plain renders fenced code with rule lines and preserves content."""
         text = md_to_plain("```python\nx = 1\n```\nAfter.")
-        self.assertEqual(text, "x  1\n\nAfter.\n")
+        self.assertIn(" python", text.splitlines()[0])
+        self.assertIn("x = 1", text)
+        self.assertTrue(text.endswith("After.\n"))
+        self.assertIn("-" * 80, text)
 
     def test_md_to_plain_footnotes(self) -> None:
-        """md_to_plain removes blank lines between footnote definitions."""
+        """md_to_plain preserves footnote definitions and references."""
         text = md_to_plain("Text[^1][^2].\n\n[^1]: One.\n\n[^2]: Two.\n\nBody.\n")
-        self.assertEqual(text, "Text[1][2].\n\n[1]: One.\n[2]: Two.\n\nBody.\n")
+        self.assertEqual(text, "Text[1][2].\n\n[1]: One.\n\n[2]: Two.\n\nBody.\n")
 
     def test_md_to_html(self) -> None:
         """md_to_html produces styled HTML5 heading markup."""

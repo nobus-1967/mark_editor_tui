@@ -128,8 +128,8 @@ palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 | Close menu or command palette | Esc |
 
 The terminal emulator controls the font family and rendering size in the editor.
-Exported HTML5 and PDF documents use the font stack embedded by
-markdown2html5-base and are rendered by Chromium when printing PDFs.
+Exported HTML5 and PDF documents use the font stack embedded by the built-in
+HTML converter and are rendered by Chromium when printing PDFs.
 """
 
 
@@ -147,7 +147,8 @@ hidden comments, language markers, ruby annotations, emoji shortcodes, YAML Fron
 Matter and a table-of-contents generator.
 
 Exports are available as styled HTML5 (portrait), PDF (portrait or landscape)
-and plain text. PDF export writes a temporary HTML file, prints it with headless
-Chromium using --no-pdf-header-footer and removes the file afterwards. Previewing
-in a browser is intentionally not part of the TUI.
+and plain text. HTML5 uses the built-in Markdown converter, plain text uses the
+built-in TXT converter, and PDF export prints the generated HTML with headless
+Chromium using --no-pdf-header-footer before removing the temporary file.
+Previewing in a browser is intentionally not part of the TUI.
 """

@@ -1,11 +1,11 @@
-"""Application constants for the Mark Editor TUI."""
+"""Application constants for Mark Editor TUI."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 APP_NAME = "Mark Editor TUI"
-VERSION = "0.3.1"
+VERSION = "1.0.0"
 RELEASE = "2026.11"
 
 CONFIG_DIR = Path.home() / ".config" / "mark_editor_tui"
@@ -16,8 +16,6 @@ TEMP_MD = "Temp.md"
 
 THEMES: tuple[str, ...] = ("default", "green", "magenta", "blue")
 DEFAULT_THEME = "default"
-
-# PDF export is rendered via headless Chromium.
 
 EMOJIS: list[str] = [
     "joy",
@@ -41,83 +39,76 @@ EMOJIS: list[str] = [
     "check_mark",
 ]
 
-SPECIAL_SIGNS: list[tuple[str, str]] = [
-    ("copyright", "(c)"),
-    ("trademark", "(tm)"),
-    ("registered trademark", "(r)"),
-    ("plus-minus", "+/-"),
-    ("not equal to", "!="),
-    ("logical equivalence", "<=>"),
-    ("less-than/equal to", "<="),
-    ("greater-than/equal to", ">="),
-    ("left arrow", "<-"),
-    ("right arrow", "->"),
-    ("up arrow", "&uarr;"),
-    ("down arrow", "&darr;"),
-    ("logical implication", "=>"),
-    ("slash", "&sol;"),
-    ("backslash", "&bsol;"),
-    ("left angle quote", "<<"),
-    ("right angle quote", ">>"),
-    ("left double quote", "&ldquo;"),
-    ("right double quote", "&rdquo;"),
-    ("em dash", "---"),
-    ("en dash", "--"),
-    ("ellipsis", "..."),
-    ("non-breaking space", "&nbsp;"),
+SPECIAL_SIGNS: list[str] = [
+    "(c)",
+    "(tm)",
+    "(r)",
+    "+/-",
+    "!=",
+    "<=",
+    ">=",
+    "<=>",
+    "->",
+    "<-",
+    "=>",
+    "^|^",
+    "v|v",
+    "1/2",
+    "1/3",
+    "2/3",
+    "1/4",
+    "3/4",
+    "--",
+    "---",
+    "...",
+    "&/",
+    "&\\",
+    "\\<<",
+    ">>",
+    "\\``",
+    "\\''",
+    "``",
+    "''",
+    "^\\",
+    "@\\",
+    "@{",
+    "}@",
+    "\\@",
+    "&^",
 ]
 
-LANGUAGE_TAGS: tuple[str, ...] = (
-    "de",
-    "de-AT",
-    "de-DE",
+LANGUAGE_CODES: list[str] = [
     "en",
-    "en-GB",
-    "en-US",
-    "es",
+    "de",
     "fr",
-    "ja",
     "it",
-    "ko",
-    "ko-KR",
     "pt",
-    "pt-BR",
-    "pt-PT",
+    "es",
     "ru",
     "uk",
-    "zh",
+    "el",
+    "ja",
+    "ko",
     "zh-Hans-CN",
-    "zh-Hant",
-    "zh-Hant-HK",
     "zh-Hant-TW",
-)
+]
 
-LANGUAGE_CODES: tuple[tuple[str, str], ...] = (
-    ("de", "German (Generic)"),
-    ("de-AT", "German (Austria)"),
-    ("de-DE", "German (Germany)"),
-    ("en", "English (Generic)"),
-    ("en-GB", "British English (United Kingdom)"),
-    ("en-US", "American English (United States)"),
-    ("es", "Spanish"),
-    ("fr", "French"),
-    ("it", "Italian"),
-    ("ja", "Japanese"),
-    ("ru", "Russian"),
-    ("uk", "Ukrainian"),
-    ("ko", "Korean (Generic)"),
-    ("ko-KR", "Korean (South Korea)"),
-    ("pt", "Portuguese (Generic)"),
-    ("pt-BR", "Brazilian Portuguese (Brazil)"),
-    ("pt-PT", "European Portuguese (Portugal)"),
-    ("zh", "Chinese (Generic)"),
-    ("zh-Hans-CN", "Simplified Chinese (Mainland China)"),
-    ("zh-Hant", "Traditional Chinese (Generic)"),
-    ("zh-Hant-HK", "Traditional Chinese (Hong Kong)"),
-    ("zh-Hant-TW", "Traditional Chinese (Taiwan)"),
-)
+LANGUAGE_TAGS: dict[str, str] = {
+    "Basic English": "en",
+    "German": "de",
+    "French": "fr",
+    "Italian": "it",
+    "Portuguese": "pt",
+    "Spanish": "es",
+    "Russian": "ru",
+    "Ukrainian": "uk",
+    "Modern Greek": "el",
+    "Japanese": "ja",
+    "Korean": "ko",
+    "Simplified Chinese (China)": "zh-Hans-CN",
+    "Traditional Chinese (Taiwan)": "zh-Hant-TW",
+}
 
-# Export key -> (file extension, page layout). HTML5 is portrait-only.
 CONVERT_FORMATS: dict[str, tuple[str, str]] = {
     "html": (".html", "portrait"),
     "text": (".txt", "portrait"),

@@ -1,4 +1,4 @@
-"""Textual application for Mark Editor TUI 0.3.1."""
+"""Textual application for Mark Editor TUI."""
 
 from __future__ import annotations
 

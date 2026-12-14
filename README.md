@@ -1,12 +1,12 @@
 # Mark Editor TUI
 
-![](./assets/images/mark_editor_tui_0_3.png "Mark Editor TUI Screenshot")
+![](./assets/images/mark_editor_tui_1_0.png "Mark Editor TUI Screenshot")
 
 A terminal Markdown editor written in Python with [Textual](https://textual.textualize.io/). It runs in a modern terminal on Linux.
 
-Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor). Markdown is converted to styled HTML5 by [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base), and PDF export is produced by printing that HTML5 with headless [Chromium](https://www.chromium.org/).
+Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor). Markdown is converted to styled HTML5 by the integrated `markdown_to_html5` module, plain text export uses the `markdown_to_txt` module, and PDF export is produced by printing the generated HTML5 with headless [Chromium](https://www.chromium.org/).
 
-**Current version: 0.3.1 (2026.11).**
+**Current version: 1.0.0 (2026.11).**
 
 ## Features
 
@@ -21,7 +21,7 @@ Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_edi
 - Language markers, BCP 47 language-code picker, furigana/ruby annotations, emoji shortcodes, special signs and date/time insertion.
 - Four color themes (`default`, `green`, `magenta`, `blue`) with `File → Toggle Theme` (`Alt+T`), persisted between runs.
 - Command palette (`Ctrl+P`), clickable menu bar, clickable F1–F12 bar and modal dialogs.
-- Built-in help: keyboard shortcuts and About with version `0.3.1 (2026.11)`.
+- Built-in help: keyboard shortcuts and About with version `1.0.0 (2026.11)`.
 - External file changes are detected and the open file is reloaded automatically.
 
 Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export when a rendered document is needed.
@@ -31,7 +31,6 @@ Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export wh
 - GNU/Linux
 - Python >= 3.10
 - [Textual](https://pypi.org/project/textual/) >= 8.0
-- [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base) >= 1.1.0
 - [Chromium](https://www.chromium.org/) for PDF export
 
 ## Installation
@@ -211,40 +210,43 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 
 The selected theme is stored in `~/.config/mark_editor_tui/theme.json` under the `mode` key. Delete that file to return to the default theme. A repository palette reference is in [themes.md](./themes.md).
 
-The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by `markdown2html5-base`; PDFs are rendered by Chromium, which resolves those fonts on the host system.
+The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter; PDFs are rendered by Chromium, which resolves those fonts on the host system.
 
 ## Package structure
 
 ```text
 application/
-  pyproject.toml        # Build metadata, dependencies, entry point and tooling
+  pyproject.toml                     # Build metadata, dependencies, entry point and tooling
   README.md
-  themes.md             # Palette reference for the repository
+  themes.md                          # Palette reference for the repository
   LICENSE
-  requirements.txt      # Runtime dependencies (mirrors pyproject.toml)
-  build.sh              # PyInstaller build script
+  requirements.txt                   # Runtime dependencies (mirrors pyproject.toml)
+  build.sh                           # PyInstaller build script
   assets/
     docs/
-      cheatsheet.md     # Keyboard shortcuts (same as Help → Keyboard Shortcuts)
-    images/             # Screenshots and icons
+      cheatsheet.md                  # Keyboard shortcuts (same as Help → Keyboard Shortcuts)
+    images/                          # Screenshots and icons
   src/
     mark_editor_tui/
-      __init__.py       # Package metadata
-      __main__.py       # python -m mark_editor_tui
-      main.py           # CLI entry point
-      app.py            # Textual application, actions and menus
-      editor.py         # Markdown TextArea widget
-      screens.py        # Modal dialogs and file choosers
-      menubar.py        # Menu bar and F1–F12 bar
-      markdown_ops.py   # Pure Markdown text transformations
-      helpers.py        # Conversion, TOC, temp-file and PDF helpers
-      themes.py         # Application and editor color themes
-      constants.py      # Version, theme names, formats and language tables
-      help_text.py      # Help and About documents
-      compat.py         # Terminal key compatibility helpers
-      styles.tcss       # Textual stylesheet
+      __init__.py                    # Package metadata
+      __main__.py                    # python -m mark_editor_tui
+      main.py                        # CLI entry point
+      app.py                         # Textual application, actions and menus
+      editor.py                      # Markdown TextArea widget
+      screens.py                     # Modal dialogs and file choosers
+      menubar.py                     # Menu bar and F1–F12 bar
+      markdown_ops.py                # Pure Markdown text transformations
+      helpers.py                     # Config, cache, export and TOC helpers
+      markdown_to_html5.py           # Integrated Markdown to HTML5 converter
+      markdown_to_html5_document.css # Embedded HTML5 document styles
+      markdown_to_txt.py             # Markdown to plain-text converter
+      themes.py                      # Application and editor color themes
+      constants.py                   # Version, theme names, formats and language tables
+      help_text.py                   # Help and About documents
+      compat.py                      # Terminal key compatibility helpers
+      styles.tcss                    # Textual stylesheet
   tests/
-    test_editor.py      # Unit and headless UI tests
+    test_editor.py                   # Unit and headless UI tests
 ```
 
 ## Temporary files
