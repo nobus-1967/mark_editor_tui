@@ -24,7 +24,9 @@ from mark_editor_tui.constants import (
     CONFIG_DIR,
     CONVERT_FORMATS,
     DEFAULT_THEME,
+    LANGUAGE_TAGS,
     RELEASE,
+    SPECIAL_SIGNS,
     TEMP_MD,
     THEME_FILE,
     THEMES,
@@ -81,12 +83,12 @@ class TestAppMetadata(unittest.TestCase):
         self.assertEqual(APP_NAME, "Mark Editor TUI")
 
     def test_version(self) -> None:
-        """The application version is 1.0.0."""
-        self.assertEqual(VERSION, "1.0.0")
+        """The application version is 1.1.0."""
+        self.assertEqual(VERSION, "1.1.0")
 
     def test_release(self) -> None:
-        """The release identifier is present."""
-        self.assertTrue(RELEASE)
+        """The release identifier matches the 1.1.0 release."""
+        self.assertEqual(RELEASE, "2026.12")
 
     def test_themes(self) -> None:
         """The four color modes map to application and editor themes."""
@@ -223,6 +225,13 @@ class TestConvertFormats(unittest.TestCase):
         keys = [key for _label, key, _help_text in MarkEditorApp.EXPORT_COMMANDS]
         self.assertEqual(set(keys), set(CONVERT_FORMATS))
         self.assertEqual(len(keys), len(CONVERT_FORMATS))
+
+    def test_export_command_order(self) -> None:
+        """The export menu lists HTML, plain text, then PDF portrait/landscape."""
+        from mark_editor_tui.app import MarkEditorApp
+
+        keys = [key for _label, key, _help_text in MarkEditorApp.EXPORT_COMMANDS]
+        self.assertEqual(keys, ["html", "text", "pdf", "pdf_landscape"])
 
 
 class TestCommandLine(unittest.TestCase):
@@ -377,11 +386,9 @@ class TestMarkdownOps(unittest.TestCase):
         self.assertEqual(ops.code_block("text"), "```\ntext\n```")
 
     def test_table_row_detection(self) -> None:
-        """Table rows and alignment rows are recognised."""
+        """Simple pipe rows are recognised as table rows."""
         self.assertTrue(ops.is_table_row("| a | b |"))
         self.assertFalse(ops.is_table_row("plain text"))
-        self.assertTrue(ops.is_table_align_row("| :--- | ---: |"))
-        self.assertFalse(ops.is_table_align_row("| a | b |"))
 
     def test_format_table_block(self) -> None:
         """Table formatter pads columns and aligns the right border."""
@@ -1300,6 +1307,167 @@ class TestTextualApp(_IsolatedCacheMixin, unittest.IsolatedAsyncioTestCase):
             self.assertTrue(path.exists())
             self.assertIn("Export", path.read_text(encoding="utf-8"))
             self.assertNotIn("# Export", path.read_text(encoding="utf-8"))
+
+    async def test_file_dialog_action_buttons(self) -> None:
+        """File dialogs show mode-specific confirm and cancel buttons."""
+        from textual.widgets import Button
+
+        from mark_editor_tui.screens import FileDialogScreen
+
+        for mode, label in (
+            ("open", "Open"),
+            ("save", "Save"),
+            ("export", "Export"),
+        ):
+            from textual.app import App
+
+            class DialogApp(App[None]):
+                """Minimal app used to mount one dialog screen."""
+
+                def __init__(self, dialog: FileDialogScreen) -> None:
+                    super().__init__()
+                    self.dialog = dialog
+
+                def on_mount(self) -> None:
+                    """Push the dialog when the app starts."""
+                    self.push_screen(self.dialog)
+
+            app = DialogApp(FileDialogScreen(mode=mode))
+            async with app.run_test(size=(120, 40)) as pilot:
+                await pilot.pause()
+                labels = [str(button.label) for button in app.screen.query(Button)]
+                self.assertEqual(labels[:2], [label, "Cancel"])
+
+                dialog = app.screen.query_one("#file-dialog")
+                for button_id in ("#file-accept", "#file-cancel"):
+                    region = app.screen.query_one(button_id).region
+                    self.assertGreaterEqual(region.y, dialog.region.y)
+                    self.assertLessEqual(
+                        region.y + region.height,
+                        dialog.region.y + dialog.region.height,
+                    )
+
+    async def test_file_dialog_buttons_confirm_and_cancel(self) -> None:
+        """Confirm accepts the entered path and Cancel dismisses without a path."""
+        from textual.app import App
+
+        from mark_editor_tui.screens import FileDialogScreen
+
+        class DialogApp(App[None]):
+            """Minimal app capturing a file dialog result."""
+
+            def __init__(self, dialog: FileDialogScreen) -> None:
+                super().__init__()
+                self.dialog = dialog
+                self.result: Path | None | object = "pending"
+
+            def on_mount(self) -> None:
+                """Push the dialog with a result callback."""
+                self.push_screen(self.dialog, self._set_result)
+
+            def _set_result(self, path: Path | None) -> None:
+                """Remember the dismissed value."""
+                self.result = path
+
+        target = self._tmp / "result.md"
+        app = DialogApp(
+            FileDialogScreen(mode="save", start=self._tmp, start_name="result.md")
+        )
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            await pilot.click("#file-accept")
+            await pilot.pause()
+        self.assertEqual(app.result, target)
+
+        app = DialogApp(
+            FileDialogScreen(mode="export", start=self._tmp, start_name="result.md")
+        )
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            await pilot.click("#file-cancel")
+            await pilot.pause()
+        self.assertIsNone(app.result)
+
+    async def test_menus_have_visible_cancel_button(self) -> None:
+        """Every top-level menu shows a Cancel button that dismisses it."""
+        from textual.widgets import Button
+
+        app = await self._make_app()
+        async with app.run_test(size=(136, 36)) as pilot:
+            await pilot.pause()
+            for menu in ("File", "Edit", "Format", "Paragraph", "Help"):
+                app.open_menu(menu, app.menu_items(menu))
+                await pilot.pause()
+                screen = app.screen
+                cancel = screen.query_one("#dialog-cancel", Button)
+                self.assertEqual(str(cancel.label), "Cancel")
+                dialog = screen.query_one("#menu-dialog")
+                self.assertGreaterEqual(cancel.region.y, dialog.region.y)
+                self.assertLessEqual(
+                    cancel.region.y + cancel.region.height,
+                    dialog.region.y + dialog.region.height,
+                )
+                await pilot.click("#dialog-cancel")
+                await pilot.pause()
+                self.assertIs(app.screen, app.screen_stack[0])
+
+            app.open_menu("File", app.menu_items("File"))
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            self.assertIs(app.screen, app.screen_stack[0])
+
+    async def test_language_and_special_sign_menus(self) -> None:
+        """Language and sign menus open and insert their selected value."""
+        from mark_editor_tui.screens import MenuScreen
+
+        app = await self._make_app()
+        async with app.run_test(size=(136, 36)) as pilot:
+            await pilot.pause()
+
+            app.action_language_codes()
+            await pilot.pause()
+            self.assertIsInstance(app.screen, MenuScreen)
+            self.assertEqual(app.screen.menu_title, "Language Codes")
+            self.assertEqual(len(app.screen.items), len(LANGUAGE_TAGS))
+            app.screen.items[0][1]()
+            await pilot.pause()
+            self.assertEqual(app.editor.text, "en")
+            await pilot.press("escape")
+            await pilot.pause()
+
+            app.editor.load_text("")
+            await pilot.pause()
+            app.action_special_signs()
+            await pilot.pause()
+            self.assertIsInstance(app.screen, MenuScreen)
+            self.assertEqual(app.screen.menu_title, "Special Signs")
+            self.assertEqual(len(app.screen.items), len(SPECIAL_SIGNS))
+            app.screen.items[0][1]()
+            await pilot.pause()
+            self.assertEqual(app.editor.text, SPECIAL_SIGNS[0])
+
+    async def test_language_marker_and_wrapping_use_codes(self) -> None:
+        """Language marker/wrapping insert BCP 47 codes, not full names."""
+        app = await self._make_app()
+        async with app.run_test(size=(136, 36)) as pilot:
+            await pilot.pause()
+            app.action_language_marker()
+            await pilot.pause()
+            app.screen.query_one("#field-lang").value = "de"
+            await pilot.click("#dialog-ok")
+            await pilot.pause()
+            self.assertEqual(app.editor.text, "{:de} ")
+
+            app.editor.load_text("hello")
+            app.editor.select_all()
+            await pilot.pause()
+            app.action_language_wrapping()
+            await pilot.pause()
+            app.screen.query_one("#field-lang").value = "zh-Hans-CN"
+            await pilot.click("#dialog-ok")
+            await pilot.pause()
+            self.assertEqual(app.editor.text, "{:zh-Hans-CN}hello{:}")
 
     async def test_dialogs_open_and_close(self) -> None:
         """Common dialogs open as modal screens and close with Escape."""

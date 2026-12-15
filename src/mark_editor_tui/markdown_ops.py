@@ -64,14 +64,6 @@ def is_table_row(line: str) -> bool:
     return bool(_TABLE_ROW_RE.match(line))
 
 
-def is_table_align_row(line: str) -> bool:
-    """Return True when *line* is a Markdown table alignment row."""
-    if not is_table_row(line):
-        return False
-    cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-    return bool(cells) and all(_TABLE_ALIGN_RE.match(cell) for cell in cells)
-
-
 def format_table_block(lines: list[str]) -> list[str]:
     """Reformat Markdown table *lines* with equal-width columns.
 

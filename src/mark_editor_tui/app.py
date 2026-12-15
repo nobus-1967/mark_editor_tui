@@ -21,13 +21,14 @@ from textual.widgets import Static, TextArea
 from textual.widgets.text_area import Selection
 
 from mark_editor_tui import markdown_ops
+from mark_editor_tui.clipboard import copy_text as copy_system_clipboard
+from mark_editor_tui.clipboard import paste_text as paste_system_clipboard
 from mark_editor_tui.compat import restore_alt_key_shortcuts
 from mark_editor_tui.constants import (
     APP_NAME,
     CONVERT_FORMATS,
     DEFAULT_THEME,
     EMOJIS,
-    LANGUAGE_CODES,
     LANGUAGE_TAGS,
     SPECIAL_SIGNS,
     THEMES,
@@ -320,9 +321,9 @@ class MarkEditorApp(App[None]):
 
     EXPORT_COMMANDS: tuple[tuple[str, str, str], ...] = (
         ("Export: HTML5 (portrait)", "html", "HTML5 in portrait orientation"),
+        ("Export: Plain text", "text", "Plain text without Markdown syntax"),
         ("Export: PDF (portrait)", "pdf", "PDF in portrait orientation"),
         ("Export: PDF (landscape)", "pdf_landscape", "PDF in landscape orientation"),
-        ("Export: Plain text", "text", "Plain text without Markdown syntax"),
     )
 
     def __init__(self, initial_file: Path | None = None) -> None:
@@ -390,7 +391,7 @@ class MarkEditorApp(App[None]):
             with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
                 loop.add_signal_handler(sig, self._handle_exit_signal, sig)
 
-    def _handle_exit_signal(self, signum: int) -> None:
+    def _handle_exit_signal(self, _signum: int) -> None:
         """Remove temporary files and exit after a termination signal."""
         self._cleanup_temp_files()
         self.exit()
@@ -701,7 +702,7 @@ class MarkEditorApp(App[None]):
         start = self.current_file.parent if self.current_file else Path.cwd()
         self.push_screen(
             FileDialogScreen(
-                mode="save",
+                mode="export",
                 title="Export",
                 start=start,
                 start_name=base + ext,
@@ -734,27 +735,29 @@ class MarkEditorApp(App[None]):
         self.editor.redo()
 
     def action_copy(self) -> None:
-        """Copy the selection to the terminal clipboard (OSC 52)."""
-        text = self.editor.selected_text
-        if text:
-            self.copy_to_clipboard(text)
-            self.notify("Copied to clipboard")
-        else:
-            self.notify("Select text first", severity="warning")
-
-    def action_cut(self) -> None:
-        """Cut the selection."""
+        """Copy the selection to app, system and terminal clipboards."""
         text = self.editor.selected_text
         if not text:
             self.notify("Select text first", severity="warning")
             return
         self.copy_to_clipboard(text)
+        copy_system_clipboard(text)
+        self.notify("Copied to clipboard")
+
+    def action_cut(self) -> None:
+        """Cut the selection to app, system and terminal clipboards."""
+        text = self.editor.selected_text
+        if not text:
+            self.notify("Select text first", severity="warning")
+            return
+        self.copy_to_clipboard(text)
+        copy_system_clipboard(text)
         self.editor.replace_selection("")
         self.editor.focus()
 
     def action_paste(self) -> None:
-        """Paste the application clipboard at the cursor."""
-        text = self.clipboard
+        """Paste from the system clipboard, then the app clipboard."""
+        text = paste_system_clipboard() or self.clipboard
         if not text:
             self.notify(
                 "Clipboard is empty; use the terminal paste shortcut",
@@ -1598,9 +1601,13 @@ class MarkEditorApp(App[None]):
             on_result,
         )
 
+    @staticmethod
+    def _language_tag_options() -> tuple[tuple[str, str], ...]:
+        """Return language options as ``(label, BCP 47 code)`` pairs."""
+        return tuple((f"{name} ({code})", code) for name, code in LANGUAGE_TAGS.items())
+
     def action_language_marker(self) -> None:
         """Prepend a language tag such as ``{:de}`` to the current line."""
-        options = tuple((tag, tag) for tag in LANGUAGE_TAGS)
 
         def on_result(result: dict[str, Any] | None) -> None:
             """Prepend the entered language marker to the current line."""
@@ -1621,7 +1628,7 @@ class MarkEditorApp(App[None]):
                         "lang",
                         "Language tag:",
                         kind="select_text",
-                        options=options,
+                        options=self._language_tag_options(),
                         default="en",
                         placeholder="or type a BCP 47 tag",
                     )
@@ -1633,7 +1640,6 @@ class MarkEditorApp(App[None]):
 
     def action_language_wrapping(self) -> None:
         """Wrap the selection with a language tag pair."""
-        options = tuple((tag, tag) for tag in LANGUAGE_TAGS)
 
         def on_result(result: dict[str, Any] | None) -> None:
             """Wrap the selection in the entered language markers."""
@@ -1656,7 +1662,7 @@ class MarkEditorApp(App[None]):
                         "lang",
                         "Language tag:",
                         kind="select_text",
-                        options=options,
+                        options=self._language_tag_options(),
                         default="en",
                         placeholder="or type a BCP 47 tag",
                     )
@@ -1667,14 +1673,10 @@ class MarkEditorApp(App[None]):
         )
 
     def action_language_codes(self) -> None:
-        """Show a menu of language codes."""
+        """Show a menu of language codes from the language tag table."""
         items = [
-            (
-                f"{code} — {description}",
-                lambda c=code: self._insert_text(c),
-                "",
-            )
-            for code, description in LANGUAGE_CODES
+            (f"{name} — {code}", lambda c=code: self._insert_text(c), "")
+            for name, code in LANGUAGE_TAGS.items()
         ]
         self.open_menu("Language Codes", items)
 
@@ -1757,12 +1759,7 @@ class MarkEditorApp(App[None]):
     def action_special_signs(self) -> None:
         """Show a menu of special signs."""
         items = [
-            (
-                f"{sign}  {name}",
-                lambda s=sign: self._insert_text(s),
-                "",
-            )
-            for name, sign in SPECIAL_SIGNS
+            (sign, lambda s=sign: self._insert_text(s), "") for sign in SPECIAL_SIGNS
         ]
         self.open_menu("Special Signs", items)
 

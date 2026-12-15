@@ -6,7 +6,7 @@ A terminal Markdown editor written in Python with [Textual](https://textual.text
 
 Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor). Markdown is converted to styled HTML5 by the integrated `markdown_to_html5` module, plain text export uses the `markdown_to_txt` module, and PDF export is produced by printing the generated HTML5 with headless [Chromium](https://www.chromium.org/).
 
-**Current version: 1.0.0 (2026.11).**
+**Current version: 1.1.0 (2026.12).**
 
 ## Features
 
@@ -21,7 +21,7 @@ Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_edi
 - Language markers, BCP 47 language-code picker, furigana/ruby annotations, emoji shortcodes, special signs and date/time insertion.
 - Four color themes (`default`, `green`, `magenta`, `blue`) with `File → Toggle Theme` (`Alt+T`), persisted between runs.
 - Command palette (`Ctrl+P`), clickable menu bar, clickable F1–F12 bar and modal dialogs.
-- Built-in help: keyboard shortcuts and About with version `1.0.0 (2026.11)`.
+- Built-in help: keyboard shortcuts and About with version `1.1.0 (2026.12)`.
 - External file changes are detected and the open file is reloaded automatically.
 
 Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export when a rendered document is needed.
@@ -195,7 +195,7 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 | Command palette               | `Ctrl+P`           |
 | Help                          | `F1`               |
 | Menus                         | Click a menu title |
-| Close menu or command palette | `Esc`              |
+| Cancel menu or command palette | `Esc`              |
 
 ## Themes
 
@@ -237,6 +237,7 @@ application/
       menubar.py                     # Menu bar and F1–F12 bar
       markdown_ops.py                # Pure Markdown text transformations
       helpers.py                     # Config, cache, export and TOC helpers
+      clipboard.py                   # Best-effort system clipboard integration
       markdown_to_html5.py           # Integrated Markdown to HTML5 converter
       markdown_to_html5_document.css # Embedded HTML5 document styles
       markdown_to_txt.py             # Markdown to plain-text converter

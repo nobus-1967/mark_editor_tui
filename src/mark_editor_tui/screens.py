@@ -320,7 +320,7 @@ class InfoScreen(ModalScreen[None]):
 class MenuScreen(ModalScreen["Callable[[], Any] | None"]):
     """A keyboard- and mouse-friendly list of commands for one menu."""
 
-    BINDINGS = [Binding("escape", "close", "Close")]
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(
         self,
@@ -345,7 +345,7 @@ class MenuScreen(ModalScreen["Callable[[], Any] | None"]):
             yield Label(self.menu_title, id="dialog-title")
             yield OptionList(*options, id="menu-list", classes="menu-list")
             with Horizontal(id="dialog-buttons"):
-                yield Button("Close", id="dialog-close")
+                yield Button("Cancel", id="dialog-cancel")
 
     @on(OptionList.OptionSelected, "#menu-list")
     def _selected(self, event: OptionList.OptionSelected) -> None:
@@ -356,13 +356,13 @@ class MenuScreen(ModalScreen["Callable[[], Any] | None"]):
         callback = self.items[index][1]
         self.dismiss(callback)
 
-    @on(Button.Pressed, "#dialog-close")
-    def _close_pressed(self) -> None:
-        """Close the menu."""
+    @on(Button.Pressed, "#dialog-cancel")
+    def _cancel_pressed(self) -> None:
+        """Cancel the menu."""
         self.dismiss(None)
 
-    def action_close(self) -> None:
-        """Close the menu with Escape."""
+    def action_cancel(self) -> None:
+        """Cancel the menu with Escape."""
         self.dismiss(None)
 
 
@@ -512,9 +512,10 @@ class FileDialogScreen(ModalScreen[Path | None]):
     ) -> None:
         """Create a file dialog.
 
-        ``mode`` is ``"open"`` or ``"save"``.  ``patterns`` filters the visible
-        files; files that do not match are hidden unless "Show all files" is
-        enabled.
+        ``mode`` is ``"open"``, ``"save"`` or ``"export"``.  ``patterns`` filters
+        the visible files; files that do not match are hidden unless "Show all
+        files" is enabled.  The primary action is labelled Open, Save or Export
+        to match the mode, and Cancel always discards the dialog.
         """
         super().__init__()
         self.mode = mode
@@ -537,11 +538,15 @@ class FileDialogScreen(ModalScreen[Path | None]):
             with VerticalScroll(id="file-list-wrap"):
                 yield self._listing
             with Horizontal(id="dialog-buttons"):
+                action_label = {
+                    "open": "Open",
+                    "save": "Save",
+                    "export": "Export",
+                }.get(self.mode, "Open")
+                yield Button(action_label, variant="primary", id="file-accept")
+                yield Button("Cancel", id="file-cancel")
                 yield Button("Up", id="file-up")
                 yield Button("Home", id="file-home")
-                yield Button("Cancel", id="file-cancel")
-                label = "Open" if self.mode == "open" else "Save"
-                yield Button(label, variant="primary", id="file-accept")
 
     def on_mount(self) -> None:
         """Populate the listing and focus the path entry."""

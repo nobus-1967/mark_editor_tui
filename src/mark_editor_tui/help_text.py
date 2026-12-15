@@ -125,7 +125,7 @@ palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 | :--- | :--- |
 | Command palette | Ctrl+P |
 | Menus | Mouse click |
-| Close menu or command palette | Esc |
+| Cancel menu or command palette | Esc |
 
 The terminal emulator controls the font family and rendering size in the editor.
 Exported HTML5 and PDF documents use the font stack embedded by the built-in

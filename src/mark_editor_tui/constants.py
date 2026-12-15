@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Editor TUI"
-VERSION = "1.0.0"
-RELEASE = "2026.11"
+VERSION = "1.1.0"
+RELEASE = "2026.12"
 
 CONFIG_DIR = Path.home() / ".config" / "mark_editor_tui"
 THEME_FILE = CONFIG_DIR / "theme.json"
@@ -75,22 +75,6 @@ SPECIAL_SIGNS: list[str] = [
     "}@",
     "\\@",
     "&^",
-]
-
-LANGUAGE_CODES: list[str] = [
-    "en",
-    "de",
-    "fr",
-    "it",
-    "pt",
-    "es",
-    "ru",
-    "uk",
-    "el",
-    "ja",
-    "ko",
-    "zh-Hans-CN",
-    "zh-Hant-TW",
 ]
 
 LANGUAGE_TAGS: dict[str, str] = {

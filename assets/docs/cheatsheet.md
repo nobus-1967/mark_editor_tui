@@ -1,4 +1,4 @@
-# Mark Editor TUI 1.0.0 (2026.11) — Keyboard Shortcuts
+# Mark Editor TUI 1.1.0 (2026.12) — Keyboard Shortcuts
 
 The application runs in a terminal. The F1–F12 row follows the classic console-editor layout and is the primary shortcut set. Ctrl and Alt combinations remain available as aliases. The row ends with a clickable Ctrl+P command palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 
@@ -108,6 +108,6 @@ The application runs in a terminal. The F1–F12 row follows the classic console
 | :---                          | :---        |
 | Command palette               | Ctrl+P      |
 | Menus                         | Mouse click |
-| Close menu or command palette | Esc         |
+| Cancel menu or command palette | Esc         |
 
 The terminal emulator controls the font family and rendering size in the editor. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter and are rendered by Chromium when printing PDFs.
