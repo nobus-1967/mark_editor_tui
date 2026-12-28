@@ -4,15 +4,16 @@
 
 A terminal Markdown editor written in Python with [Textual](https://textual.textualize.io/). It runs in a modern terminal on Linux.
 
-Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor). Markdown is converted to styled HTML5 by the integrated `markdown_to_html5` module, plain text export uses the `markdown_to_txt` module, and PDF export is produced by printing the generated HTML5 with headless [Chromium](https://www.chromium.org/).
+Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor) with some features ported from [Mark Office](https://github.com/nobus-1967/mark_office). Markdown is converted to styled HTML5 by the integrated `markdown_to_html5` module, plain text export uses the `markdown_to_txt` module, and PDF export is produced by printing the generated HTML5 with a selectable PDF printer: CEF PDF Printer, headless Chromium or Google Chrome.
 
-**Current version: 1.1.0 (2026.12).**
+**Current version: 1.2.0 (2026.12).**
 
 ## Features
 
 - Edit Markdown with syntax highlighting, line numbers, soft wrap and a cursor-line highlight.
 - File actions: New, Open, Reopen, Save, Save As.
 - Export: HTML5 (portrait), PDF (portrait or landscape) and plain text.
+- PDF printer configuration (`File → Configure PDF Printer...`, `Ctrl+Alt+P` or `Alt+P`): choose CEF PDF Printer, Chromium or Google Chrome; the detected executable is saved in `~/.config/mark_editor_tui/theme.json`.
 - Find, replace and replace-all, optionally with regular expressions.
 - Formatting: bold, italic, underline, strikethrough, superscript, subscript, inline code, highlighted text, links, header IDs, header links, footnotes, comments and escapes.
 - Paragraph commands: headings 1–6, paragraphs, ordered/unordered/todo lists, definition lists, blockquotes, fenced code blocks, images, horizontal rules, hard line breaks and YAML Front Matter.
@@ -21,7 +22,7 @@ Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_edi
 - Language markers, BCP 47 language-code picker, furigana/ruby annotations, emoji shortcodes, special signs and date/time insertion.
 - Four color themes (`default`, `green`, `magenta`, `blue`) with `File → Toggle Theme` (`Alt+T`), persisted between runs.
 - Command palette (`Ctrl+P`), clickable menu bar, clickable F1–F12 bar and modal dialogs.
-- Built-in help: keyboard shortcuts and About with version `1.1.0 (2026.12)`.
+- Built-in help: keyboard shortcuts and About with version `1.2.0 (2026.12)`.
 - External file changes are detected and the open file is reloaded automatically.
 
 Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export when a rendered document is needed.
@@ -31,7 +32,7 @@ Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export wh
 - GNU/Linux
 - Python >= 3.10
 - [Textual](https://pypi.org/project/textual/) >= 8.0
-- [Chromium](https://www.chromium.org/) for PDF export
+- One PDF printer for PDF export: [CEF PDF Printer](https://github.com/nobus-1967/cef-pdf-printer), [Chromium](https://www.chromium.org/) or [Google Chrome](https://www.google.com/chrome/)
 
 ## Installation
 
@@ -121,15 +122,16 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 
 ### File
 
-| Action         | Shortcut                              |
-| :---           | :---                                  |
-| New file       | `Ctrl+N`                              |
-| Open           | `Ctrl+O`                              |
-| Reopen         | `Ctrl+Shift+O`                        |
-| Save / Save As | `F2`, `Ctrl+S` / `F3`, `Ctrl+Shift+S` |
-| Export         | `Ctrl+E`                              |
-| Toggle theme   | `Alt+T`                               |
-| Quit           | `F10`                                 |
+| Action                | Shortcut                              |
+| :---                  | :---                                  |
+| New file              | `Ctrl+N`                              |
+| Open                  | `Ctrl+O`                              |
+| Reopen                | `Ctrl+Shift+O`                        |
+| Save / Save As        | `F2`, `Ctrl+S` / `F3`, `Ctrl+Shift+S` |
+| Export                | `Ctrl+E`                              |
+| Configure PDF Printer | `Ctrl+Alt+P`, `Alt+P`                 |
+| Toggle theme          | `Alt+T`                               |
+| Quit                  | `F10`                                 |
 
 ### Edit
 
@@ -210,7 +212,9 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 
 The selected theme is stored in `~/.config/mark_editor_tui/theme.json` under the `mode` key. Delete that file to return to the default theme. A repository palette reference is in [themes.md](./themes.md).
 
-The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter; PDFs are rendered by Chromium, which resolves those fonts on the host system.
+**File → Configure PDF Printer...** (`Ctrl+Alt+P` or `Alt+P`) opens a TUI dialog listing CEF PDF Printer, Chromium and Google Chrome with their detected executables. The chosen printer and command are stored as `pdf_printer` and `pdf_printer_command` in `~/.config/mark_editor_tui/theme.json`. CEF PDF Printer keeps its own header/footer; Chromium and Google Chrome print with `--headless --no-pdf-header-footer`.
+
+The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter; PDFs are rendered by the selected printer, which resolves those fonts on the host system.
 
 ## Package structure
 
@@ -237,6 +241,7 @@ application/
       menubar.py                     # Menu bar and F1–F12 bar
       markdown_ops.py                # Pure Markdown text transformations
       helpers.py                     # Config, cache, export and TOC helpers
+      pdf_printer.py                 # PDF printer detection, config and export
       clipboard.py                   # Best-effort system clipboard integration
       markdown_to_html5.py           # Integrated Markdown to HTML5 converter
       markdown_to_html5_document.css # Embedded HTML5 document styles
@@ -248,6 +253,7 @@ application/
       styles.tcss                    # Textual stylesheet
   tests/
     test_editor.py                   # Unit and headless UI tests
+    test_pdf_printer.py              # PDF printer configuration and export tests
 ```
 
 ## Temporary files
@@ -259,7 +265,7 @@ While editing, the buffer is saved to a temporary Markdown file so unsaved work 
 
 Temporary Markdown files are deleted when a document is closed, when opening or reopening another file, and when the editor exits via Quit or a termination signal. The cached unsaved-buffer file is removed on exit as well.
 
-PDF export writes a temporary HTML5 file named after the source document (`<stem>.html` next to the source file, or `document.html` for an unsaved buffer). If that name already exists, `~~<stem>.html` is used. Existing HTML files are never overwritten. The file is printed with `chromium --headless --no-pdf-header-footer --print-to-pdf=<output.pdf> <input.html>` and deleted immediately afterwards, even if printing fails.
+PDF export writes a temporary HTML5 file named after the source document (`<stem>.html` next to the source file, or `document.html` for an unsaved buffer). If that name already exists, `~~<stem>.html` is used. Existing HTML files are never overwritten. The file is printed with the configured PDF printer and deleted immediately afterwards, even if printing fails.
 
 ## Development
 
@@ -284,7 +290,7 @@ cd application
 python3 -m build --no-isolation
 ```
 
-The wheel contains the `mark_editor_tui` package and the Textual stylesheet. PDF export still requires Chromium on the host system.
+The wheel contains the `mark_editor_tui` package and the Textual stylesheet. PDF export still requires a supported PDF printer on the host system.
 
 ## Single-file Linux binary
 
@@ -317,7 +323,7 @@ Run it like the regular command:
 ~/.local/bin/mark-editor-bin document.md
 ```
 
-PDF export still requires Chromium on the host system.
+PDF export still requires a supported PDF printer on the host system.
 
 ## Keyboard shortcuts
 

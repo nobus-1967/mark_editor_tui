@@ -56,6 +56,16 @@ from mark_editor_tui.helpers import (
     save_theme,
 )
 from mark_editor_tui.menubar import FunctionKeyBar, MenuBar
+from mark_editor_tui.pdf_printer import (
+    CONFIGURE_HINT,
+    detect_pdf_printers,
+    find_pdf_printer,
+    first_installed_pdf_printer,
+    load_pdf_printer,
+    pdf_printer_install_hint,
+    pdf_printer_title,
+    save_pdf_printer,
+)
 from mark_editor_tui.screens import (
     ConfirmScreen,
     FieldSpec,
@@ -64,6 +74,7 @@ from mark_editor_tui.screens import (
     FormScreen,
     InfoScreen,
     MenuScreen,
+    PDFPrinterScreen,
     ReplaceScreen,
 )
 from mark_editor_tui.themes import APP_THEMES, EDITOR_THEMES
@@ -236,6 +247,13 @@ class MarkEditorApp(App[None]):
         ),
         Binding("alt+enter", "line_break", "Line break", show=False, priority=True),
         Binding("ctrl+shift+y", "yaml_front_matter", "YAML", show=False, priority=True),
+        Binding(
+            "alt+ctrl+p,ctrl+alt+p,alt+p",
+            "configure_pdf_printer",
+            "PDF printer",
+            show=False,
+            priority=True,
+        ),
         Binding("alt+t", "toggle_theme", "Theme", show=False, priority=True),
         Binding("alt+l", "language_codes", "Language codes", show=False, priority=True),
         Binding("alt+e", "emoji", "Emoji", show=False, priority=True),
@@ -249,6 +267,12 @@ class MarkEditorApp(App[None]):
         ("File", "Save", "action_save_file", "Ctrl+S / F2"),
         ("File", "Save As...", "action_save_as", "Ctrl+Shift+S / F3"),
         ("File", "Export...", "action_export", "Ctrl+E"),
+        (
+            "File",
+            "Configure PDF Printer...",
+            "action_configure_pdf_printer",
+            "Ctrl+Alt+P / Alt+P",
+        ),
         ("File", "Toggle Theme", "action_toggle_theme", "Alt+T"),
         ("File", "Quit", "action_quit", "F10"),
         ("Edit", "Undo", "action_undo", "F11"),
@@ -725,6 +749,46 @@ class MarkEditorApp(App[None]):
             self.notify(str(exc), title="Export", severity="error")
             return
         self.notify(f"Exported {path}")
+
+    def action_configure_pdf_printer(self) -> None:
+        """Open the PDF printer selector and apply auto-selection rules."""
+        detected = detect_pdf_printers()
+        configured = load_pdf_printer()
+        first = first_installed_pdf_printer(detected)
+        if first is None:
+            self.notify(
+                "No PDF printer is available. Install CEF PDF Printer "
+                "(recommended: <https://github.com/nobus-1967/cef-pdf-printer>), "
+                "Chromium, or Google Chrome, then configure it via "
+                f"{CONFIGURE_HINT}.",
+                title="Configure PDF Printer",
+                severity="warning",
+            )
+            return
+        if configured is None:
+            save_pdf_printer(*first)
+            configured = first[0]
+        initial = configured if detected.get(configured) else first[0]
+        self.push_screen(
+            PDFPrinterScreen(configured, detected, initial),
+            self._save_selected_pdf_printer,
+        )
+
+    def _save_selected_pdf_printer(self, key: str | None) -> None:
+        """Persist the selected installed PDF printer."""
+        if key is None:
+            return
+        command = find_pdf_printer(key)
+        if not command:
+            self.notify(
+                f"{pdf_printer_title(key)} is not installed. "
+                f"{pdf_printer_install_hint(key)}",
+                title="Configure PDF Printer",
+                severity="warning",
+            )
+            return
+        save_pdf_printer(key, command)
+        self.notify(f"PDF printer: {pdf_printer_title(key)} ({command})")
 
     def action_undo(self) -> None:
         """Undo the last edit."""

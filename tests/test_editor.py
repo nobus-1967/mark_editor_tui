@@ -34,7 +34,6 @@ from mark_editor_tui.constants import (
 )
 from mark_editor_tui.help_text import about_markdown, shortcuts_markdown
 from mark_editor_tui.helpers import (
-    _pdf_html_path,
     add_heading_ids,
     add_toc,
     cleanup_temp_html,
@@ -45,13 +44,13 @@ from mark_editor_tui.helpers import (
     get_converter,
     load_theme,
     md_to_html,
-    md_to_pdf,
     md_to_plain,
     regenerate_toc,
     remove_toc,
     save_theme,
 )
 from mark_editor_tui.main import build_parser, main
+from mark_editor_tui.pdf_printer import _pdf_html_path, md_to_pdf, save_pdf_printer
 from mark_editor_tui.themes import APP_THEMES, EDITOR_THEMES
 
 
@@ -83,11 +82,11 @@ class TestAppMetadata(unittest.TestCase):
         self.assertEqual(APP_NAME, "Mark Editor TUI")
 
     def test_version(self) -> None:
-        """The application version is 1.1.0."""
-        self.assertEqual(VERSION, "1.1.0")
+        """The application version is 1.2.0."""
+        self.assertEqual(VERSION, "1.2.0")
 
     def test_release(self) -> None:
-        """The release identifier matches the 1.1.0 release."""
+        """The release identifier matches the 1.2.0 release."""
         self.assertEqual(RELEASE, "2026.12")
 
     def test_themes(self) -> None:
@@ -521,7 +520,7 @@ class TestMarkdownOps(unittest.TestCase):
         )
 
 
-class TestMarkdownConversion(unittest.TestCase):
+class TestMarkdownConversion(_IsolatedCacheMixin, unittest.TestCase):
     """Verify Markdown conversion helpers."""
 
     def test_converter_importable(self) -> None:
@@ -601,11 +600,18 @@ class TestMarkdownConversion(unittest.TestCase):
         observed = {}
 
         def fake_run(args, **kwargs):
+            """Capture the printer command and its temporary HTML."""
             observed["args"] = args
             observed["html"] = Path(args[-1]).read_text(encoding="utf-8")
             return mock.MagicMock()
 
-        with mock.patch("mark_editor_tui.helpers.subprocess.run", side_effect=fake_run):
+        save_pdf_printer("chromium", "chromium")
+        with (
+            mock.patch("mark_editor_tui.pdf_printer._is_executable", return_value=True),
+            mock.patch(
+                "mark_editor_tui.pdf_printer.subprocess.run", side_effect=fake_run
+            ),
+        ):
             md_to_pdf(
                 "# Hello",
                 str(output),
@@ -636,10 +642,17 @@ class TestMarkdownConversion(unittest.TestCase):
         observed = {}
 
         def fake_run(args, **kwargs):
+            """Capture the temporary HTML path used by the printer."""
             observed["path"] = Path(args[-1])
             return mock.MagicMock()
 
-        with mock.patch("mark_editor_tui.helpers.subprocess.run", side_effect=fake_run):
+        save_pdf_printer("chromium", "chromium")
+        with (
+            mock.patch("mark_editor_tui.pdf_printer._is_executable", return_value=True),
+            mock.patch(
+                "mark_editor_tui.pdf_printer.subprocess.run", side_effect=fake_run
+            ),
+        ):
             md_to_pdf("# Hello", str(directory / "report.pdf"), source_file=source)
 
         self.assertEqual(observed["path"], fallback)
@@ -670,8 +683,10 @@ class TestMarkdownConversion(unittest.TestCase):
         error = subprocess.CalledProcessError(
             1, "chromium", output="", stderr="print failed"
         )
+        save_pdf_printer("chromium", "chromium")
         with (
-            mock.patch("mark_editor_tui.helpers.subprocess.run", side_effect=error),
+            mock.patch("mark_editor_tui.pdf_printer._is_executable", return_value=True),
+            mock.patch("mark_editor_tui.pdf_printer.subprocess.run", side_effect=error),
             self.assertRaisesRegex(RuntimeError, "print failed"),
         ):
             md_to_pdf("# Hello", str(directory / "report.pdf"), source_file=source)
@@ -810,12 +825,14 @@ class TestTableOfContents(unittest.TestCase):
 class TestHelpText(unittest.TestCase):
     """Verify the local help module and its shortcut scheme."""
 
-    def test_about_describes_current_exports(self) -> None:
-        """About documents portrait-only HTML5 and headerless PDF printing."""
+    def test_about_is_concise(self) -> None:
+        """About shows the version and a general description without export details."""
         text = about_markdown()
-        self.assertIn("styled HTML5 (portrait)", text)
-        self.assertIn("--no-pdf-header-footer", text)
-        self.assertNotIn("HTML5 (portrait or landscape)", text)
+        self.assertIn(f"# {APP_NAME}", text)
+        self.assertIn(f"Version **{VERSION}** ({RELEASE})", text)
+        self.assertIn("A terminal Markdown editor", text)
+        for term in ("HTML5", "PDF", "CEF PDF Printer", "Configure PDF Printer"):
+            self.assertNotIn(term, text)
 
     def test_shortcuts_use_terminal_safe_keys(self) -> None:
         """The local shortcut module lists F1–F12 and the terminal-safe aliases."""
@@ -1053,9 +1070,15 @@ class TestTextualApp(_IsolatedCacheMixin, unittest.IsolatedAsyncioTestCase):
 
             file_items = app.menu_items("File")
             self.assertEqual(
-                [label for label, _callback, _shortcut in file_items][-3:],
-                ["Export...", "Toggle Theme", "Quit"],
+                [label for label, _callback, _shortcut in file_items][-4:],
+                [
+                    "Export...",
+                    "Configure PDF Printer...",
+                    "Toggle Theme",
+                    "Quit",
+                ],
             )
+            self.assertEqual(file_items[-3][2], "Ctrl+Alt+P / Alt+P")
             self.assertEqual(file_items[-2][2], "Alt+T")
             self.assertEqual(file_items[-1][2], "F10")
             self.assertEqual(app.menu_items("View"), [])
@@ -1325,6 +1348,7 @@ class TestTextualApp(_IsolatedCacheMixin, unittest.IsolatedAsyncioTestCase):
                 """Minimal app used to mount one dialog screen."""
 
                 def __init__(self, dialog: FileDialogScreen) -> None:
+                    """Store the dialog to push on mount."""
                     super().__init__()
                     self.dialog = dialog
 
@@ -1357,6 +1381,7 @@ class TestTextualApp(_IsolatedCacheMixin, unittest.IsolatedAsyncioTestCase):
             """Minimal app capturing a file dialog result."""
 
             def __init__(self, dialog: FileDialogScreen) -> None:
+                """Store the dialog and prepare the result slot."""
                 super().__init__()
                 self.dialog = dialog
                 self.result: Path | None | object = "pending"

@@ -1,20 +1,21 @@
-# Mark Editor TUI 1.1.0 (2026.12) — Keyboard Shortcuts
+# Mark Editor TUI 1.2.0 (2026.12) — Keyboard Shortcuts
 
 The application runs in a terminal. The F1–F12 row follows the classic console-editor layout and is the primary shortcut set. Ctrl and Alt combinations remain available as aliases. The row ends with a clickable Ctrl+P command palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 
 
 ### File
 
-| Action       | Shortcut         |
-| :---         | :---             |
-| New File     | Ctrl+N           |
-| Open...      | Ctrl+O           |
-| Reopen       | Ctrl+Shift+O     |
-| Save         | Ctrl+S, F2       |
-| Save As...   | Ctrl+Shift+S, F3 |
-| Export...    | Ctrl+E           |
-| Toggle Theme | Alt+T            |
-| Quit         | F10              |
+| Action                   | Shortcut          |
+| :---                     | :---              |
+| New File                 | Ctrl+N            |
+| Open...                  | Ctrl+O            |
+| Reopen                   | Ctrl+Shift+O      |
+| Save                     | Ctrl+S, F2        |
+| Save As...               | Ctrl+Shift+S, F3  |
+| Export...                | Ctrl+E            |
+| Configure PDF Printer... | Ctrl+Alt+P, Alt+P |
+| Toggle Theme             | Alt+T             |
+| Quit                     | F10               |
 
 
 ### Edit
@@ -104,10 +105,10 @@ The application runs in a terminal. The F1–F12 row follows the classic console
 
 ### Command palette
 
-| Action                        | Shortcut    |
-| :---                          | :---        |
-| Command palette               | Ctrl+P      |
-| Menus                         | Mouse click |
+| Action                         | Shortcut    |
+| :---                           | :---        |
+| Command palette                | Ctrl+P      |
+| Menus                          | Mouse click |
 | Cancel menu or command palette | Esc         |
 
-The terminal emulator controls the font family and rendering size in the editor. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter and are rendered by Chromium when printing PDFs.
+The terminal emulator controls the font family and rendering size in the editor. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter and are printed by the configured PDF printer (CEF PDF Printer, Chromium or Google Chrome).

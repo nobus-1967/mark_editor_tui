@@ -30,6 +30,7 @@ palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 | Save | Ctrl+S, F2 |
 | Save As... | Ctrl+Shift+S, F3 |
 | Export... | Ctrl+E |
+| Configure PDF Printer... | Ctrl+Alt+P, Alt+P |
 | Toggle Theme | Alt+T |
 | Quit | F10 |
 
@@ -129,7 +130,8 @@ palette hint. Scroll this page with PageUp/PageDown or the mouse wheel.
 
 The terminal emulator controls the font family and rendering size in the editor.
 Exported HTML5 and PDF documents use the font stack embedded by the built-in
-HTML converter and are rendered by Chromium when printing PDFs.
+HTML converter and are printed by the configured PDF printer (CEF PDF Printer,
+Chromium or Google Chrome).
 """
 
 
@@ -140,15 +142,7 @@ def about_markdown() -> str:
 Version **{VERSION}** ({RELEASE})
 
 A terminal Markdown editor written in Python with
-[Textual](https://textual.textualize.io/).
-
-It supports standard Markdown, GFM extensions, smart typography, table footers,
-hidden comments, language markers, ruby annotations, emoji shortcodes, YAML Front
-Matter and a table-of-contents generator.
-
-Exports are available as styled HTML5 (portrait), PDF (portrait or landscape)
-and plain text. HTML5 uses the built-in Markdown converter, plain text uses the
-built-in TXT converter, and PDF export prints the generated HTML with headless
-Chromium using --no-pdf-header-footer before removing the temporary file.
-Previewing in a browser is intentionally not part of the TUI.
+[Textual](https://textual.textualize.io/), based on
+[Mark Editor](https://github.com/nobus-1967/mark_editor) and
+[Mark Office](https://github.com/nobus-1967/mark_office).
 """

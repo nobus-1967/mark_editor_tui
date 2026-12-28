@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Editor TUI"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 RELEASE = "2026.12"
 
 CONFIG_DIR = Path.home() / ".config" / "mark_editor_tui"

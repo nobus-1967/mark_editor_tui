@@ -1,8 +1,7 @@
-"""Convert Markdown to plain-text (TXT) output.
+r"""Convert Markdown to plain-text (TXT) output.
 
-The converter intentionally performs a formatting-preserving-content strip:
-Markdown markup is removed while words, links, list numbering, tables and
-source text remain.
+The converter performs a formatting-preserving content strip: Markdown markup is
+removed while words, links, list numbering, tables and source text remain.
 
 Notable output rules:
 - YAML Front Matter is rendered between 80-character ``-`` lines.
@@ -15,6 +14,10 @@ Notable output rules:
 - Generated TOC blocks are removed.
 - Internal ``[label](#anchor)`` links are reduced to labels.
 - Inline code is wrapped in angle brackets.
+- Double angle brackets ``<<...>>`` are preserved.
+- HTML entities and ``:smiley:`` codes are wrapped in angle brackets, except
+  ``&sol;`` -> ``/`` and ``&bsol;`` -> ``\``.
+- Subscript ``H~2~O`` becomes ``H2O``; superscript ``X^2^`` becomes ``X^2``.
 - Language markers and header IDs are removed.
 - One backslash per contiguous run is removed, preserving Windows-like paths.
 """
@@ -49,13 +52,21 @@ _LANGUAGE_CLOSE_RE = re.compile(r"\{\:\}")
 _HEADER_ID_RE = re.compile(r"\s*\{#[^{}]*\}")
 _HEADER_ID_PAREN_RE = re.compile(r"\s*\(#[^)]*\)\s*$")
 _HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_DOUBLE_ANGLE_RE = re.compile(r"<<[^<>\n]+>>|<<<[^<>\n]+>>>")
+_HTML_ENTITY_RE = re.compile(r"&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
+_LITERAL_ENTITIES: dict[str, str] = {"&sol;": "/", "&bsol;": "\\"}
+_SMILEY_CODE_RE = re.compile(r"(?<![A-Za-z0-9]):[A-Za-z0-9_+\-]+:(?![A-Za-z0-9])")
 _LEADING_LANGUAGE_MARKER_RE = re.compile(r"^\{\:\s*[a-zA-Z0-9-]+\}\s+", re.UNICODE)
 
+
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
+
 _IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((.*?)(?:\s+[\"\']([^\"\']*)[\"\'])?\)")
+
 _LINK_DEST_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _INTERNAL_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*#[^)]*\)")
 _WINDOWS_PATH_RE = re.compile(r"\b[a-zA-Z]:\\[^\s<>|]+")
+
 
 _INLINE_STRIP_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\*\*\*(.*?)\*\*\*"), r"\1"),
@@ -69,7 +80,7 @@ _INLINE_STRIP_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\*(.*?)\*"), r"\1"),
     (re.compile(r"(?<![\w\\])_(?=\S)(.+?)(?<=\S)_(?!\w)"), r"\1"),
     (re.compile(r"\~(.*?)\~"), r"\1"),
-    (re.compile(r"\^(.*?)\^"), r"\1"),
+    (re.compile(r"\^(.*?)\^"), r"^\1"),
 )
 
 _ALIGNMENT_CELL_RE = re.compile(r"^:?-+:?$")
@@ -87,7 +98,7 @@ def _remove_leading_language_marker(text: str) -> str:
 
 
 def _remove_header_ids(text: str) -> str:
-    """Remove ``{#id}`` header IDs and legacy ``(#id)`` suffixes."""
+    """Remove ``{#id}`` header IDs; also accept legacy ``(#id)`` suffixes."""
     text = _HEADER_ID_RE.sub("", text)
     return _HEADER_ID_PAREN_RE.sub("", text)
 
@@ -98,10 +109,11 @@ def _remove_header_id_from_heading(text: str) -> str:
 
 
 def _remove_first_backslash(text: str) -> str:
-    """Remove one backslash per run while preserving Windows-like paths."""
+    """Remove one backslash per run, preserving Windows-like drive paths."""
     windows_paths: dict[str, str] = {}
 
     def protect_windows_path(match: re.Match[str]) -> str:
+        """Protect a Windows-like path from backslash removal."""
         key = f"\x00WINDOWS{len(windows_paths)}\x00"
         windows_paths[key] = match.group(0)
         return key
@@ -124,12 +136,12 @@ def _split_table_row(line: str) -> list[str]:
 
 
 def _is_table_row(line: str) -> bool:
-    """Return ``True`` for a simple leading/trailing pipe table row."""
+    """Return True for a simple leading/trailing pipe table row."""
     return bool(_TABLE_ROW_RE.match(line.strip()))
 
 
 def _is_alignment_row(line: str) -> bool:
-    """Return ``True`` when every table cell is an alignment marker."""
+    """Return True when every table cell is a Markdown alignment marker."""
     cells = _split_table_row(line)
     return bool(cells) and all(
         _ALIGNMENT_CELL_RE.fullmatch(cell.strip()) for cell in cells
@@ -137,13 +149,13 @@ def _is_alignment_row(line: str) -> bool:
 
 
 def _is_footer_row(line: str) -> bool:
-    """Return ``True`` when every table cell is a footer separator."""
+    """Return True when every table cell is a footer separator (``===``)."""
     cells = _split_table_row(line)
     return bool(cells) and all(re.fullmatch(r"=+", cell.strip()) for cell in cells)
 
 
 def _is_todo(rest: str) -> tuple[str, str]:
-    """Extract a leading todo marker and return ``(rest, marker)``."""
+    """Extract a leading todo marker, returning ``(rest, marker)``."""
     if rest.startswith("[ ] "):
         return rest[4:], "[ ] "
     if rest.startswith("[x] ") or rest.startswith("[X] "):
@@ -152,13 +164,13 @@ def _is_todo(rest: str) -> tuple[str, str]:
 
 
 def _leading_indent_width(raw_line: str) -> int:
-    """Return leading indentation width with four-column tabs."""
+    """Return leading spaces + tabs measured with four-column tabs."""
     leading = raw_line[: len(raw_line) - len(raw_line.lstrip(" \t"))]
     return len(leading.expandtabs(4))
 
 
 def _advance_list_indent(indent: int, levels: list[int]) -> int:
-    """Update source-indent levels and return output nesting depth."""
+    """Update source-indent levels + return output nesting depth."""
     if not levels:
         levels.append(indent)
         return 0
@@ -178,16 +190,32 @@ def _strip_inline(text: str) -> str:
     """Remove inline Markdown markup while preserving visible content."""
     text = _remove_language_markers(text)
     code_spans: dict[str, str] = {}
+    protected_tokens: dict[str, str] = {}
+    literal_tokens: dict[str, str] = {}
 
     def protect_code(match: re.Match[str]) -> str:
+        """Protect inline-code contents while other markup is removed."""
         key = f"\x00CODE{len(code_spans)}\x00"
         code_spans[key] = match.group(1)
+        return key
+
+    def protect_token(value: str) -> str:
+        """Protect a literal token from inline markup and HTML stripping."""
+        key = f"\x00TOKEN{len(protected_tokens)}\x00"
+        protected_tokens[key] = value
+        return key
+
+    def protect_literal(value: str) -> str:
+        """Protect a visible entity character from backslash cleanup."""
+        key = f"\x00LITERAL{len(literal_tokens)}\x00"
+        literal_tokens[key] = value
         return key
 
     text = _CODE_SPAN_RE.sub(protect_code, text)
     text = _INTERNAL_LINK_RE.sub(r"\1", text)
 
     def replace_image(match: re.Match[str]) -> str:
+        """Convert an image to ``[alt](source)`` and discard any title."""
         alt = _strip_inline(match.group(1)).strip()
         source = match.group(2).strip()
         return f"[{alt}]({source})"
@@ -197,6 +225,7 @@ def _strip_inline(text: str) -> str:
     link_dests: dict[str, str] = {}
 
     def protect_link_dest(match: re.Match[str]) -> str:
+        """Protect link destinations from inline markup stripping."""
         key = f"\x00LINK{len(link_dests)}\x00"
         link_dests[key] = match.group(2)
         return f"[{match.group(1)}]({key})"
@@ -205,8 +234,22 @@ def _strip_inline(text: str) -> str:
     text = _FOOTNOTE_REF_RE.sub(r"[\1]", text)
     text = _RUBY_RE.sub(r"\1(\2)", text)
 
+    text = _DOUBLE_ANGLE_RE.sub(lambda m: protect_token(m.group(0)), text)
+
+    def replace_entity(match: re.Match[str]) -> str:
+        """Wrap an entity in angle brackets, except visible slash/backslash."""
+        entity = match.group(0)
+        literal = _LITERAL_ENTITIES.get(entity)
+        if literal is not None:
+            return protect_literal(literal)
+        return protect_token(f"<{entity}>")
+
+    text = _HTML_ENTITY_RE.sub(replace_entity, text)
+    text = _SMILEY_CODE_RE.sub(lambda m: protect_token(f"<{m.group(0)}>"), text)
+
     for pattern, replacement in _INLINE_STRIP_RULES:
         previous = None
+
         while previous != text:
             previous = text
             text = pattern.sub(replacement, text)
@@ -217,22 +260,27 @@ def _strip_inline(text: str) -> str:
 
     for key, value in link_dests.items():
         text = text.replace(key, value)
+    for key, value in protected_tokens.items():
+        text = text.replace(key, value)
     for key, value in code_spans.items():
         value = _remove_language_markers(value)
         text = text.replace(key, f"<{value}>")
 
-    return _remove_first_backslash(text)
+    text = _remove_first_backslash(text)
+    for key, value in literal_tokens.items():
+        text = text.replace(key, value)
+    return text
 
 
 def _format_table_block(lines: list[str]) -> list[str]:
-    """Reformat a Markdown table with equal-width columns and aligned borders."""
+    """Reformat a Markdown table with equal-width columns + aligned borders."""
     rows = [line.split("|")[1:-1] for line in lines]
     ncols = max(len(row) for row in rows)
     padded_rows = [(row + [""] * ncols)[:ncols] for row in rows]
     widths = [
         max(len(row[column].strip()) for row in padded_rows) for column in range(ncols)
     ]
-    output: list[str] = []
+    output = []
     for row in padded_rows:
         cells = [row[column].strip().ljust(widths[column]) for column in range(ncols)]
         output.append("| " + " | ".join(cells) + " |")
@@ -247,20 +295,20 @@ def _render_table_row(line: str) -> str:
 
 
 def _render_alignment_row(line: str) -> str:
-    """Render a table separator row with unaligned ``---`` cells."""
+    """Render a table separator row with unaligned `---` cells."""
     cells = _split_table_row(line)
     return "| " + " | ".join(["---"] * len(cells)) + " |"
 
 
 def _render_footer_row(line: str) -> str:
-    """Render a table footer separator without inline stripping."""
+    """Render a table footer separator without applying inline stripping."""
     cells = _split_table_row(line)
     return "| " + " | ".join(["==="] * len(cells)) + " |"
 
 
 def _render_table_block(lines: list[str]) -> list[str]:
-    """Render and balance one contiguous Markdown table block."""
-    rendered: list[str] = []
+    """Render + balance one contiguous Markdown table block."""
+    rendered = []
     for line in lines:
         if _is_alignment_row(line):
             rendered.append(_render_alignment_row(line))
@@ -271,13 +319,8 @@ def _render_table_block(lines: list[str]) -> list[str]:
     return _format_table_block(rendered)
 
 
-def _remove_language_marker_from_heading(text: str) -> str:
-    """Remove a block language marker at the start of a heading."""
-    return re.sub(r"^\{\:\s*[a-zA-Z0-9-]+\}\s*", "", text)
-
-
 def _render_heading(level: int, content: str) -> list[str]:
-    """Render a setext heading from Markdown heading content."""
+    """Render title + `=`/`-` underline matching Markdown-stripped title."""
     content = _remove_header_id_from_heading(content.strip())
     content = _remove_language_marker_from_heading(content)
     title = _strip_inline(content).strip()
@@ -286,6 +329,11 @@ def _render_heading(level: int, content: str) -> list[str]:
     if underline_len == 0:
         return [""]
     return [title, underline_char * underline_len]
+
+
+def _remove_language_marker_from_heading(text: str) -> str:
+    """Remove a block language marker at the start of a heading."""
+    return re.sub(r"^\{\:\s*[a-zA-Z0-9-]+\}\s*", "", text)
 
 
 def _remove_toc_blocks(lines: list[str]) -> list[str]:
@@ -325,7 +373,8 @@ def _remove_toc_blocks(lines: list[str]) -> list[str]:
 
 def _render_code_open(language: str) -> str:
     """Render an opening code fence as an 80-character hyphen line."""
-    language = _remove_language_markers(language.strip())
+    language = language.strip()
+    language = _remove_language_markers(language)
     suffix = f" {language}" if language else ""
     hyphens = max(0, WIDTH - len(suffix))
     return "-" * hyphens + suffix
@@ -336,6 +385,7 @@ def markdown_to_txt(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     output: list[str] = []
+
     index = 0
 
     if lines and lines[0].strip() == "---":
@@ -401,7 +451,7 @@ def markdown_to_txt(text: str) -> str:
             continue
 
         if _is_table_row(stripped):
-            table_lines: list[str] = []
+            table_lines = []
             while remaining_index < len(remaining):
                 table_line = remaining[remaining_index].lstrip()
                 if not _is_table_row(table_line):
@@ -453,7 +503,9 @@ def markdown_to_txt(text: str) -> str:
 
         if stripped.startswith(">"):
             rest = re.sub(r"^(?:>[ \t]*)+", "", stripped).lstrip()
-            rest = _remove_language_markers(rest).lstrip()
+            rest = _remove_language_markers(rest)
+            rest = rest.lstrip()
+
             rest = re.sub(r"^#{1,6}\s+", "", rest)
             rendered = _strip_inline(rest).strip()
             output.append(QUOTE_INDENT + rendered)

@@ -25,6 +25,12 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from mark_editor_tui.pdf_printer import (
+    PDF_PRINTER_CHOICES,
+    pdf_printer_install_hint,
+    pdf_printer_title,
+)
+
 
 @dataclass
 class FieldSpec:
@@ -315,6 +321,108 @@ class InfoScreen(ModalScreen[None]):
     def action_scroll_bottom(self) -> None:
         """Scroll the help text to the bottom."""
         self._scroll_body("scroll_end")
+
+
+class PDFPrinterScreen(ModalScreen[str | None]):
+    """A modal dialog for choosing the program used to export PDF."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def __init__(
+        self,
+        current: str | None,
+        detected: dict[str, str | None],
+        initial: str | None = None,
+    ) -> None:
+        """Create the printer dialog with installation statuses."""
+        super().__init__()
+        self.current = current
+        self.detected = dict(detected)
+        self.initial = initial or current
+        self._keys = [key for key, _title in PDF_PRINTER_CHOICES]
+
+    def compose(self) -> ComposeResult:
+        """Compose the printer list, installation hint and action buttons."""
+        options = []
+        for index, (key, title) in enumerate(PDF_PRINTER_CHOICES):
+            executable = self.detected.get(key)
+            status = f"installed: {executable}" if executable else "not installed"
+            options.append(
+                Option(
+                    f"{title} — {status}",
+                    id=str(index),
+                    disabled=not executable,
+                )
+            )
+        with Vertical(id="dialog", classes="dialog-wide"):
+            yield Label("Configure PDF Printer", id="dialog-title")
+            yield Static(
+                "Select the program used to export PDF:", classes="dialog-intro"
+            )
+            yield OptionList(*options, id="printer-list")
+            yield Static(self._hint_text(), id="printer-hint")
+            with Horizontal(id="dialog-buttons"):
+                yield Button("Save", variant="primary", id="dialog-ok")
+                yield Button("Cancel", id="dialog-cancel")
+
+    def on_mount(self) -> None:
+        """Highlight the preselected installed printer."""
+        option_list = self.query_one("#printer-list", OptionList)
+        index = self._keys.index(self.initial) if self.initial in self._keys else 0
+        option_list.highlighted = index
+        option_list.focus()
+
+    def _hint_text(self, key: str | None = None) -> str:
+        """Return the status or installation hint for *key*."""
+        selected = key or self.initial or (self._keys[0] if self._keys else None)
+        if selected is None:
+            return ""
+        executable = self.detected.get(selected)
+        if executable:
+            return f"Selected: {pdf_printer_title(selected)} ({executable})"
+        return pdf_printer_install_hint(selected)
+
+    @on(OptionList.OptionHighlighted, "#printer-list")
+    def _highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        """Refresh the hint when another printer is highlighted."""
+        key = self._keys[int(event.option.id)] if event.option.id else None
+        self.query_one("#printer-hint", Static).update(self._hint_text(key))
+
+    @on(OptionList.OptionSelected, "#printer-list")
+    def _selected(self, event: OptionList.OptionSelected) -> None:
+        """Save the selected installed printer."""
+        if event.option.id is not None:
+            self._save(self._keys[int(event.option.id)])
+
+    @on(Button.Pressed, "#dialog-ok")
+    def _ok_pressed(self) -> None:
+        """Save the highlighted installed printer."""
+        option_list = self.query_one("#printer-list", OptionList)
+        if option_list.highlighted is None:
+            self.dismiss(None)
+            return
+        self._save(self._keys[option_list.highlighted])
+
+    def _save(self, key: str) -> None:
+        """Dismiss with *key* only when its executable is installed."""
+        if self.detected.get(key):
+            self.dismiss(key)
+            return
+        self.notify(
+            f"{pdf_printer_title(key)} is not installed. "
+            f"{pdf_printer_install_hint(key)}",
+            title="Configure PDF Printer",
+            severity="warning",
+        )
+
+    @on(Button.Pressed, "#dialog-cancel")
+    def _cancel_pressed(self) -> None:
+        """Cancel without changing the configuration."""
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        """Cancel with Escape."""
+        self.dismiss(None)
 
 
 class MenuScreen(ModalScreen["Callable[[], Any] | None"]):

@@ -9,7 +9,6 @@ from __future__ import annotations
 import contextlib
 import json
 import re
-import subprocess
 from functools import lru_cache
 from pathlib import Path
 
@@ -147,58 +146,6 @@ def conversion_settings(key: str) -> tuple[str, str]:
     return CONVERT_FORMATS.get(key, (".txt", "portrait"))
 
 
-def _pdf_html_path(output: Path, source_file: Path | None) -> Path:
-    """Return a free temporary HTML path for Chromium PDF printing."""
-    if source_file is None:
-        directory, stem = output.parent, "document"
-    else:
-        directory, stem = source_file.parent.resolve(), source_file.stem
-    path = directory / f"{stem}.html"
-    if not path.exists():
-        return path
-    alternate = directory / f"~~{stem}.html"
-    if alternate.exists():
-        raise FileExistsError(f"Temporary HTML file already exists: {alternate}")
-    return alternate
-
-
-def md_to_pdf(
-    text: str,
-    path: str,
-    *,
-    source_file: Path | None = None,
-    page_layout: str = "portrait",
-) -> None:
-    """Save Markdown *text* as PDF via a temporary HTML file printed by Chromium."""
-    output = Path(path).resolve()
-    html_path = _pdf_html_path(output, source_file)
-    try:
-        html_path.write_text(
-            md_to_html(text, page_layout=page_layout), encoding="utf-8"
-        )
-        subprocess.run(
-            [
-                "chromium",
-                "--headless",
-                "--no-pdf-header-footer",
-                f"--print-to-pdf={output}",
-                str(html_path),
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("Chromium is required for PDF export") from exc
-    except subprocess.CalledProcessError as exc:
-        message = exc.stderr.strip() or exc.stdout.strip()
-        raise RuntimeError(
-            message or f"Chromium failed with code {exc.returncode}"
-        ) from exc
-    finally:
-        html_path.unlink(missing_ok=True)
-
-
 def _write_export(
     ext: str, content: str, path: Path, source_file: Path | None, page_layout: str
 ) -> None:
@@ -208,6 +155,8 @@ def _write_export(
     elif ext == ".txt":
         path.write_text(md_to_plain(content), encoding="utf-8")
     else:
+        from mark_editor_tui.pdf_printer import md_to_pdf
+
         md_to_pdf(content, str(path), source_file=source_file, page_layout=page_layout)
 
 

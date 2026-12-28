@@ -208,6 +208,28 @@ ModalScreen {
     background: $dialog-background;
 }
 
+#printer-list {
+    height: 7;
+    background: $dialog-background;
+    color: $dialog-foreground;
+}
+
+#printer-list > .option-list--option {
+    background: $dialog-background;
+    color: $dialog-foreground;
+}
+
+#printer-list > .option-list--option-highlighted,
+#printer-list > .option-list--option-hover {
+    background: $accent;
+    color: $dialog-background;
+}
+
+#printer-hint {
+    height: auto;
+    margin-top: 1;
+}
+
 Toast.-warning,
 Toast.-warning .toast--title {
     color: $warning;
