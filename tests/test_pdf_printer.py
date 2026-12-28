@@ -42,17 +42,17 @@ class _IsolatedConfigMixin:
         """Redirect config and cache paths to a fresh temporary directory."""
         import mark_editor_tui.helpers as mh
 
-        self._orig = (mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR)
+        self._orig = (mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR)
         self._tmp = Path(tempfile.mkdtemp(prefix="mark_editor_tui-pdf-test-"))
         mh.CONFIG_DIR = self._tmp / ".config"
-        mh.THEME_FILE = mh.CONFIG_DIR / "theme.json"
+        mh.SETTINGS_FILE = mh.CONFIG_DIR / "settings.json"
         mh.CACHE_DIR = self._tmp / ".cache"
 
     def tearDown(self) -> None:
         """Restore the original config and cache paths."""
         import mark_editor_tui.helpers as mh
 
-        mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR = self._orig
+        mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR = self._orig
 
 
 class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
@@ -82,7 +82,7 @@ class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
         self.assertEqual(load_pdf_printer(), "cef-pdf-printer")
         self.assertEqual(load_pdf_printer_command(), "cef-pdf-printer")
         self.assertEqual(mh.load_theme(), "green")
-        data = json.loads(mh.THEME_FILE.read_text(encoding="utf-8"))
+        data = json.loads(mh.SETTINGS_FILE.read_text(encoding="utf-8"))
         self.assertEqual(data["mode"], "green")
         self.assertEqual(data["pdf_printer"], "cef-pdf-printer")
         self.assertEqual(data["pdf_printer_command"], "cef-pdf-printer")
@@ -92,12 +92,25 @@ class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
         import mark_editor_tui.helpers as mh
 
         mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        mh.THEME_FILE.write_text(
+        mh.SETTINGS_FILE.write_text(
             json.dumps({"pdf_printer": "not-a-printer"}), encoding="utf-8"
         )
         self.assertIsNone(load_pdf_printer())
         save_pdf_printer("unknown", "unknown")
         self.assertIsNone(load_pdf_printer())
+
+    def test_legacy_theme_file_is_ignored(self) -> None:
+        """An old theme.json does not provide PDF printer settings."""
+        import mark_editor_tui.helpers as mh
+
+        mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        (mh.CONFIG_DIR / "theme.json").write_text(
+            json.dumps({"pdf_printer": "chromium", "pdf_printer_command": "chromium"}),
+            encoding="utf-8",
+        )
+        self.assertIsNone(load_pdf_printer())
+        self.assertIsNone(load_pdf_printer_command())
+        self.assertFalse(mh.SETTINGS_FILE.exists())
 
     def test_find_pdf_printer_probes_name_variants(self) -> None:
         """Distribution-specific binary names are resolved via shutil.which."""

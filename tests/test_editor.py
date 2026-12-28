@@ -26,9 +26,9 @@ from mark_editor_tui.constants import (
     DEFAULT_THEME,
     LANGUAGE_TAGS,
     RELEASE,
+    SETTINGS_FILE,
     SPECIAL_SIGNS,
     TEMP_MD,
-    THEME_FILE,
     THEMES,
     VERSION,
 )
@@ -61,17 +61,17 @@ class _IsolatedCacheMixin:
         """Redirect config and cache paths to a fresh temporary directory."""
         import mark_editor_tui.helpers as mh
 
-        self._orig = (mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR)
+        self._orig = (mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR)
         self._tmp = Path(tempfile.mkdtemp(prefix="mark_editor_tui-test-"))
         mh.CONFIG_DIR = self._tmp / ".config"
-        mh.THEME_FILE = mh.CONFIG_DIR / "theme.json"
+        mh.SETTINGS_FILE = mh.CONFIG_DIR / "settings.json"
         mh.CACHE_DIR = self._tmp / ".cache"
 
     def tearDown(self) -> None:
         """Restore the original config and cache paths."""
         import mark_editor_tui.helpers as mh
 
-        mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR = self._orig
+        mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR = self._orig
 
 
 class TestAppMetadata(unittest.TestCase):
@@ -82,11 +82,11 @@ class TestAppMetadata(unittest.TestCase):
         self.assertEqual(APP_NAME, "Mark Editor TUI")
 
     def test_version(self) -> None:
-        """The application version is 1.2.0."""
-        self.assertEqual(VERSION, "1.2.0")
+        """The application version is 1.2.1."""
+        self.assertEqual(VERSION, "1.2.1")
 
     def test_release(self) -> None:
-        """The release identifier matches the 1.2.0 release."""
+        """The release identifier matches the 1.2.1 release."""
         self.assertEqual(RELEASE, "2026.12")
 
     def test_themes(self) -> None:
@@ -293,9 +293,17 @@ class TestThemeStorage(_IsolatedCacheMixin, unittest.TestCase):
     """Verify reading and writing the color-theme preference."""
 
     def test_config_path(self) -> None:
-        """The theme is stored in ~/.config/mark_editor_tui/theme.json."""
+        """All settings are stored in ~/.config/mark_editor_tui/settings.json."""
         self.assertEqual(CONFIG_DIR, Path.home() / ".config" / "mark_editor_tui")
-        self.assertEqual(THEME_FILE, CONFIG_DIR / "theme.json")
+        self.assertEqual(SETTINGS_FILE, CONFIG_DIR / "settings.json")
+
+    def test_legacy_theme_file_is_ignored(self) -> None:
+        """An old theme.json does not affect settings in settings.json."""
+        (self._tmp / ".config").mkdir(parents=True, exist_ok=True)
+        (self._tmp / ".config" / "theme.json").write_text(
+            '{"mode": "magenta"}', encoding="utf-8"
+        )
+        self.assertEqual(load_theme(), DEFAULT_THEME)
 
     def test_default_theme(self) -> None:
         """A missing config file falls back to the default theme."""
@@ -310,15 +318,15 @@ class TestThemeStorage(_IsolatedCacheMixin, unittest.TestCase):
     def test_unknown_theme_falls_back(self) -> None:
         """An unknown mode in the config file resolves to the default."""
         (self._tmp / ".config").mkdir(parents=True, exist_ok=True)
-        (self._tmp / ".config" / "theme.json").write_text(
+        (self._tmp / ".config" / "settings.json").write_text(
             '{"mode": "purple"}', encoding="utf-8"
         )
         self.assertEqual(load_theme(), DEFAULT_THEME)
 
     def test_malformed_config_falls_back(self) -> None:
-        """Invalid JSON in theme.json resolves to the default theme."""
+        """Invalid JSON in settings.json resolves to the default theme."""
         (self._tmp / ".config").mkdir(parents=True, exist_ok=True)
-        (self._tmp / ".config" / "theme.json").write_text(
+        (self._tmp / ".config" / "settings.json").write_text(
             "{broken json", encoding="utf-8"
         )
         self.assertEqual(load_theme(), DEFAULT_THEME)
@@ -326,13 +334,15 @@ class TestThemeStorage(_IsolatedCacheMixin, unittest.TestCase):
     def test_non_object_config_falls_back(self) -> None:
         """A JSON list instead of an object resolves to the default theme."""
         (self._tmp / ".config").mkdir(parents=True, exist_ok=True)
-        (self._tmp / ".config" / "theme.json").write_text('["green"]', encoding="utf-8")
+        (self._tmp / ".config" / "settings.json").write_text(
+            '["green"]', encoding="utf-8"
+        )
         self.assertEqual(load_theme(), DEFAULT_THEME)
 
-    def test_theme_file_has_no_font_size(self) -> None:
+    def test_settings_file_has_no_font_size(self) -> None:
         """Font size belongs to the terminal and is never saved."""
         save_theme(DEFAULT_THEME)
-        config_file = self._tmp / ".config" / "theme.json"
+        config_file = self._tmp / ".config" / "settings.json"
         self.assertNotIn("font_size", config_file.read_text(encoding="utf-8"))
 
 
@@ -599,7 +609,7 @@ class TestMarkdownConversion(_IsolatedCacheMixin, unittest.TestCase):
         html = directory / "report.html"
         observed = {}
 
-        def fake_run(args, **kwargs):
+        def fake_run(args, **_kwargs):
             """Capture the printer command and its temporary HTML."""
             observed["args"] = args
             observed["html"] = Path(args[-1]).read_text(encoding="utf-8")
@@ -641,7 +651,7 @@ class TestMarkdownConversion(_IsolatedCacheMixin, unittest.TestCase):
         fallback = directory / "~~report.html"
         observed = {}
 
-        def fake_run(args, **kwargs):
+        def fake_run(args, **_kwargs):
             """Capture the temporary HTML path used by the printer."""
             observed["path"] = Path(args[-1])
             return mock.MagicMock()
@@ -1539,7 +1549,7 @@ class TestTextualApp(_IsolatedCacheMixin, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(current, DEFAULT_THEME)
 
     async def test_saved_theme_restored(self) -> None:
-        """A theme saved in theme.json is applied on the next start."""
+        """A theme saved in settings.json is applied on the next start."""
         save_theme("green")
         app = await self._make_app()
         async with app.run_test(size=(120, 40)) as pilot:

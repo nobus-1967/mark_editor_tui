@@ -1,6 +1,6 @@
 """PDF printer configuration, detection and HTML-to-PDF export.
 
-``theme.json`` stores the selected printer kind and detected command name
+``settings.json`` stores the selected printer kind and detected command name
 (``pdf_printer`` / ``pdf_printer_command``). This module owns the command presets
 for each supported printer, including portrait and landscape variants; at export
 time only the configured command name is substituted into the preset.
@@ -124,7 +124,7 @@ def pdf_printer_candidates(printer: str) -> tuple[str, ...]:
 
 
 def load_pdf_printer() -> str | None:
-    """Load the configured PDF printer kind from ``theme.json``."""
+    """Load the configured PDF printer kind from ``settings.json``."""
     value = _read_config().get(SETTINGS_KEY)
     if isinstance(value, str) and value in PDF_PRINTER_PRESETS:
         return value
@@ -132,7 +132,7 @@ def load_pdf_printer() -> str | None:
 
 
 def load_pdf_printer_command() -> str | None:
-    """Load the configured PDF printer command name from ``theme.json``."""
+    """Load the configured PDF printer command name from ``settings.json``."""
     value = _read_config().get(COMMAND_KEY)
     if isinstance(value, str) and value.strip():
         return value.strip()

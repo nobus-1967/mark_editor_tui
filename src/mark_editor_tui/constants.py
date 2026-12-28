@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Editor TUI"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 RELEASE = "2026.12"
 
 CONFIG_DIR = Path.home() / ".config" / "mark_editor_tui"
-THEME_FILE = CONFIG_DIR / "theme.json"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 CACHE_DIR = Path.home() / ".cache" / "mark_editor_tui"
 TEMP_MD = "Temp.md"

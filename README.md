@@ -6,14 +6,14 @@ A terminal Markdown editor written in Python with [Textual](https://textual.text
 
 Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_editor) with some features ported from [Mark Office](https://github.com/nobus-1967/mark_office). Markdown is converted to styled HTML5 by the integrated `markdown_to_html5` module, plain text export uses the `markdown_to_txt` module, and PDF export is produced by printing the generated HTML5 with a selectable PDF printer: CEF PDF Printer, headless Chromium or Google Chrome.
 
-**Current version: 1.2.0 (2026.12).**
+**Current version: 1.2.1 (2026.12).**
 
 ## Features
 
 - Edit Markdown with syntax highlighting, line numbers, soft wrap and a cursor-line highlight.
 - File actions: New, Open, Reopen, Save, Save As.
 - Export: HTML5 (portrait), PDF (portrait or landscape) and plain text.
-- PDF printer configuration (`File → Configure PDF Printer...`, `Ctrl+Alt+P` or `Alt+P`): choose CEF PDF Printer, Chromium or Google Chrome; the detected executable is saved in `~/.config/mark_editor_tui/theme.json`.
+- PDF printer configuration (`File → Configure PDF Printer...`, `Ctrl+Alt+P` or `Alt+P`): choose CEF PDF Printer, Chromium or Google Chrome; the detected executable is saved in `~/.config/mark_editor_tui/settings.json`.
 - Find, replace and replace-all, optionally with regular expressions.
 - Formatting: bold, italic, underline, strikethrough, superscript, subscript, inline code, highlighted text, links, header IDs, header links, footnotes, comments and escapes.
 - Paragraph commands: headings 1–6, paragraphs, ordered/unordered/todo lists, definition lists, blockquotes, fenced code blocks, images, horizontal rules, hard line breaks and YAML Front Matter.
@@ -22,7 +22,7 @@ Mark Editor TUI is based on [Mark Editor](https://github.com/nobus-1967/mark_edi
 - Language markers, BCP 47 language-code picker, furigana/ruby annotations, emoji shortcodes, special signs and date/time insertion.
 - Four color themes (`default`, `green`, `magenta`, `blue`) with `File → Toggle Theme` (`Alt+T`), persisted between runs.
 - Command palette (`Ctrl+P`), clickable menu bar, clickable F1–F12 bar and modal dialogs.
-- Built-in help: keyboard shortcuts and About with version `1.2.0 (2026.12)`.
+- Built-in help: keyboard shortcuts and About with version `1.2.1 (2026.12)`.
 - External file changes are detected and the open file is reloaded automatically.
 
 Browser preview is intentionally not part of the TUI. Use HTML5 or PDF export when a rendered document is needed.
@@ -210,9 +210,9 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 | `magenta` | Dark background with magenta text and highlights.         |
 | `blue`    | Deep-blue background with pale-blue text and navy panels. |
 
-The selected theme is stored in `~/.config/mark_editor_tui/theme.json` under the `mode` key. Delete that file to return to the default theme. A repository palette reference is in [themes.md](./themes.md).
+All settings (the selected theme under the `mode` key, `pdf_printer` and `pdf_printer_command`) are stored in `~/.config/mark_editor_tui/settings.json`. Delete that file to return to the default theme and unset printer. A repository palette reference is in [themes.md](./themes.md).
 
-**File → Configure PDF Printer** (`Ctrl+Alt+P` or `Alt+P`) opens a TUI dialog listing CEF PDF Printer, Chromium and Google Chrome with their detected executables. The chosen printer and command are stored as `pdf_printer` and `pdf_printer_command` in `~/.config/mark_editor_tui/theme.json`. CEF PDF Printer keeps its own header/footer; Chromium and Google Chrome print with `--headless --no-pdf-header-footer`.
+**File → Configure PDF Printer...** (`Ctrl+Alt+P` or `Alt+P`) opens a TUI dialog listing CEF PDF Printer, Chromium and Google Chrome with their detected executables. The chosen printer and command are stored as `pdf_printer` and `pdf_printer_command` in `~/.config/mark_editor_tui/settings.json`. CEF PDF Printer keeps its own header/footer; Chromium and Google Chrome print with `--headless --no-pdf-header-footer`.
 
 The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter; PDFs are rendered by the selected printer, which resolves those fonts on the host system.
 

@@ -17,8 +17,8 @@ from mark_editor_tui.constants import (
     CONFIG_DIR,
     CONVERT_FORMATS,
     DEFAULT_THEME,
+    SETTINGS_FILE,
     TEMP_MD,
-    THEME_FILE,
     THEMES,
 )
 from mark_editor_tui.markdown_to_html5 import MarkdownToHTML
@@ -26,25 +26,25 @@ from mark_editor_tui.markdown_to_txt import markdown_to_txt
 
 
 def _read_config() -> dict:
-    """Read ``theme.json`` as a dictionary, falling back to an empty config."""
+    """Read ``settings.json`` as a dictionary, falling back to an empty config."""
     with contextlib.suppress(OSError, ValueError, TypeError):
-        data = json.loads(THEME_FILE.read_text(encoding="utf-8"))
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return data
     return {}
 
 
 def _write_config(**updates: object) -> None:
-    """Merge *updates* into ``theme.json`` while ignoring write failures."""
+    """Merge *updates* into ``settings.json`` while ignoring write failures."""
     with contextlib.suppress(OSError, TypeError, ValueError):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         data = _read_config()
         data.update(updates)
-        THEME_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def load_theme() -> str:
-    """Load the saved appearance mode from the theme configuration file."""
+    """Load the saved appearance mode from ``settings.json``."""
     name = str(_read_config().get("mode", DEFAULT_THEME)).lower()
     return name if name in THEMES else DEFAULT_THEME
 
