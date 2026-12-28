@@ -199,7 +199,7 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 | Menus                         | Click a menu title |
 | Cancel menu or command palette | `Esc`              |
 
-## SEttings
+## Settings
 
 **File → Toggle Theme** or `Alt+T` cycles through four themes:
 
