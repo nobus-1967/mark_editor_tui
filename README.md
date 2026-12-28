@@ -199,7 +199,7 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 | Menus                         | Click a menu title |
 | Cancel menu or command palette | `Esc`              |
 
-## Themes
+## SEttings
 
 **File → Toggle Theme** or `Alt+T` cycles through four themes:
 
@@ -212,7 +212,7 @@ Press `F1` or open **Help → Keyboard Shortcuts** for the complete list.
 
 The selected theme is stored in `~/.config/mark_editor_tui/theme.json` under the `mode` key. Delete that file to return to the default theme. A repository palette reference is in [themes.md](./themes.md).
 
-**File → Configure PDF Printer...** (`Ctrl+Alt+P` or `Alt+P`) opens a TUI dialog listing CEF PDF Printer, Chromium and Google Chrome with their detected executables. The chosen printer and command are stored as `pdf_printer` and `pdf_printer_command` in `~/.config/mark_editor_tui/theme.json`. CEF PDF Printer keeps its own header/footer; Chromium and Google Chrome print with `--headless --no-pdf-header-footer`.
+**File → Configure PDF Printer** (`Ctrl+Alt+P` or `Alt+P`) opens a TUI dialog listing CEF PDF Printer, Chromium and Google Chrome with their detected executables. The chosen printer and command are stored as `pdf_printer` and `pdf_printer_command` in `~/.config/mark_editor_tui/theme.json`. CEF PDF Printer keeps its own header/footer; Chromium and Google Chrome print with `--headless --no-pdf-header-footer`.
 
 The terminal emulator controls the font family and rendering size in the TUI. Exported HTML5 and PDF documents use the font stack embedded by the built-in HTML converter; PDFs are rendered by the selected printer, which resolves those fonts on the host system.
 
