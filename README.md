@@ -1,6 +1,6 @@
 # Mark Editor TUI
 
-![](./assets/images/mark_editor_tui_1_0.png "Mark Editor TUI Screenshot")
+![](./assets/images/mark_editor_tui_1_2.png "Mark Editor TUI Screenshot")
 
 A terminal Markdown editor written in Python with [Textual](https://textual.textualize.io/). It runs in a modern terminal on Linux.
 
